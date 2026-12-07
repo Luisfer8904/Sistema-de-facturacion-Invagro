@@ -141,7 +141,7 @@
           </label>
           <label>
             <span>Telefono WhatsApp</span>
-            <input type="tel" id="account-phone" placeholder="Ej. 50499999999" />
+            <input type="tel" id="account-phone" placeholder="Ej. 9999-9999" />
           </label>
         </div>
         <div class="account-invoice-table">
@@ -168,13 +168,13 @@
           </div>
         </div>
         <p class="account-note">
-          Genera el PDF y luego envialo por WhatsApp con el enlace.
+          Genera el PDF y toca WhatsApp. En el celular se envia el archivo PDF directo al chat.
         </p>
       </div>
       <div class="form-actions">
         <button class="secondary-button" type="button" data-account-close>Cancelar</button>
         <button class="primary-button" type="button" id="account-print">Generar PDF</button>
-        <button class="secondary-button" type="button" id="account-whatsapp">Enviar PDF</button>
+        <button class="whatsapp-button" type="button" id="account-whatsapp">WhatsApp</button>
       </div>
     </div>
   </div>
@@ -224,7 +224,7 @@
       <div class="form-actions">
         <button class="secondary-button" type="button" data-top-close>Cerrar</button>
         <button class="primary-button" type="button" id="top-pdf">Generar PDF</button>
-        <button class="secondary-button" type="button" id="top-whatsapp">Enviar PDF</button>
+        <button class="whatsapp-button" type="button" id="top-whatsapp">WhatsApp</button>
       </div>
     </div>
   </div>
@@ -286,7 +286,7 @@
       <div class="form-actions">
         <button class="secondary-button" type="button" data-sales-close>Cerrar</button>
         <button class="primary-button" type="button" id="sales-pdf">Generar PDF</button>
-        <button class="secondary-button" type="button" id="sales-whatsapp">Enviar PDF</button>
+        <button class="whatsapp-button" type="button" id="sales-whatsapp">WhatsApp</button>
       </div>
     </div>
   </div>
@@ -321,7 +321,7 @@
             </label>
             <label>
               <span>Telefono WhatsApp</span>
-              <input type="tel" id="client-phone" placeholder="Ej. 50499999999" />
+              <input type="tel" id="client-phone" placeholder="Ej. 9999-9999" />
             </label>
             <button class="primary-button" type="button" id="client-search">Buscar</button>
           </div>
@@ -350,7 +350,7 @@
       <div class="form-actions">
         <button class="secondary-button" type="button" data-client-close>Cerrar</button>
         <button class="primary-button" type="button" id="client-pdf">Generar PDF</button>
-        <button class="secondary-button" type="button" id="client-whatsapp">Enviar PDF</button>
+        <button class="whatsapp-button" type="button" id="client-whatsapp">WhatsApp</button>
       </div>
     </div>
   </div>
@@ -385,7 +385,7 @@
           </label>
           <label>
             <span>Telefono WhatsApp</span>
-            <input type="tel" id="product-phone" placeholder="Ej. 50499999999" />
+            <input type="tel" id="product-phone" placeholder="Ej. 9999-9999" />
           </label>
           <button class="primary-button" type="button" id="product-search">Buscar</button>
         </div>
@@ -413,7 +413,7 @@
       <div class="form-actions">
         <button class="secondary-button" type="button" data-product-close>Cerrar</button>
         <button class="primary-button" type="button" id="product-pdf">Generar PDF</button>
-        <button class="secondary-button" type="button" id="product-whatsapp">Enviar PDF</button>
+        <button class="whatsapp-button" type="button" id="product-whatsapp">WhatsApp</button>
       </div>
     </div>
   </div>
@@ -686,6 +686,7 @@
         }
         const result = await response.json();
         currentPdfUrl = result.pdf_url || "";
+        if (window.InvagroShare && currentPdfUrl) window.InvagroShare.prepare(currentPdfUrl, "Estado de cuenta.pdf");
         if (currentPdfUrl) {
           window.open(currentPdfUrl, "_blank");
         }
@@ -695,20 +696,14 @@
     });
 
     accountWhatsappButton.addEventListener("click", () => {
-      const phone = accountPhoneInput.value.replace(/\\D/g, "");
-      if (!phone) {
-        alert("Ingresa un telefono de WhatsApp para continuar.");
-        return;
-      }
+      const phone = accountPhoneInput.value.replace(/\D/g, "");
       if (!currentPdfUrl) {
         alert("Primero genera el PDF para poder enviarlo.");
         return;
       }
       const client = accountClientSelect.options[accountClientSelect.selectedIndex]?.text || "";
-      const message = encodeURIComponent(
-        `Hola ${client}. Te envio el estado de cuenta. PDF: ${currentPdfUrl}`
-      );
-      window.open(`https://wa.me/${phone}?text=${message}`, "_blank");
+      const message = `Hola ${client}. Te envio el estado de cuenta.`;
+      window.InvagroShare.send({ url: currentPdfUrl, filename: "Estado de cuenta.pdf", message, phone: accountPhoneInput.value });
     });
 
     const renderTopEmpty = (message) => {
@@ -833,6 +828,7 @@
             throw new Error(result.error || "No se pudo generar el PDF.");
           }
           currentTopPdfUrl = result.pdf_url || "";
+        if (window.InvagroShare && currentTopPdfUrl) window.InvagroShare.prepare(currentTopPdfUrl, "Top productos.pdf");
           if (currentTopPdfUrl) {
             window.open(currentTopPdfUrl, "_blank");
           }
@@ -847,10 +843,8 @@
           alert("Primero genera el PDF para poder enviarlo.");
           return;
         }
-        const message = encodeURIComponent(
-          `Hola, te envio el reporte de top productos. PDF: ${currentTopPdfUrl}`
-        );
-        window.open(`https://wa.me/?text=${message}`, "_blank");
+        const message = `Hola, te envio el reporte de top productos.`;
+        window.InvagroShare.send({ url: currentTopPdfUrl, filename: "Top productos.pdf", message, phone: "" });
       });
     }
 
@@ -955,6 +949,7 @@
             throw new Error(result.error || "No se pudo generar el PDF.");
           }
           currentSalesPdfUrl = result.pdf_url || "";
+        if (window.InvagroShare && currentSalesPdfUrl) window.InvagroShare.prepare(currentSalesPdfUrl, "Reporte de ventas.pdf");
           if (currentSalesPdfUrl) {
             window.open(currentSalesPdfUrl, "_blank");
           }
@@ -969,10 +964,8 @@
           alert("Primero genera el PDF para poder enviarlo.");
           return;
         }
-        const message = encodeURIComponent(
-          `Hola, te envio el reporte de ventas. PDF: ${currentSalesPdfUrl}`
-        );
-        window.open(`https://wa.me/?text=${message}`, "_blank");
+        const message = `Hola, te envio el reporte de ventas.`;
+        window.InvagroShare.send({ url: currentSalesPdfUrl, filename: "Reporte de ventas.pdf", message, phone: "" });
       });
     }
 
@@ -1100,6 +1093,7 @@
             throw new Error(result.error || "No se pudo generar el PDF.");
           }
           currentClientPdfUrl = result.pdf_url || "";
+        if (window.InvagroShare && currentClientPdfUrl) window.InvagroShare.prepare(currentClientPdfUrl, "Compras por cliente.pdf");
           if (currentClientPdfUrl) {
             window.open(currentClientPdfUrl, "_blank");
           }
@@ -1110,20 +1104,14 @@
     }
     if (clientWhatsappButton) {
       clientWhatsappButton.addEventListener("click", () => {
-        const phone = clientPhoneInput.value.replace(/\\D/g, "");
-        if (!phone) {
-          alert("Ingresa un telefono de WhatsApp para continuar.");
-          return;
-        }
+        const phone = clientPhoneInput.value.replace(/\D/g, "");
         if (!currentClientPdfUrl) {
           alert("Primero genera el PDF para poder enviarlo.");
           return;
         }
         const client = clientSelect.options[clientSelect.selectedIndex]?.text || "";
-        const message = encodeURIComponent(
-          `Hola ${client}. Te envio el reporte de compras. PDF: ${currentClientPdfUrl}`
-        );
-        window.open(`https://wa.me/${phone}?text=${message}`, "_blank");
+        const message = `Hola ${client}. Te envio el reporte de compras.`;
+        window.InvagroShare.send({ url: currentClientPdfUrl, filename: "Compras por cliente.pdf", message, phone: clientPhoneInput.value });
       });
     }
 
@@ -1250,6 +1238,7 @@
             throw new Error(result.error || "No se pudo generar el PDF.");
           }
           currentProductPdfUrl = result.pdf_url || "";
+        if (window.InvagroShare && currentProductPdfUrl) window.InvagroShare.prepare(currentProductPdfUrl, "Productos por cliente.pdf");
           if (currentProductPdfUrl) {
             window.open(currentProductPdfUrl, "_blank");
           }
@@ -1260,20 +1249,14 @@
     }
     if (productWhatsappButton) {
       productWhatsappButton.addEventListener("click", () => {
-        const phone = productPhoneInput.value.replace(/\\D/g, "");
-        if (!phone) {
-          alert("Ingresa un telefono de WhatsApp para continuar.");
-          return;
-        }
+        const phone = productPhoneInput.value.replace(/\D/g, "");
         if (!currentProductPdfUrl) {
           alert("Primero genera el PDF para poder enviarlo.");
           return;
         }
         const client = productClientSelect.options[productClientSelect.selectedIndex]?.text || "";
-        const message = encodeURIComponent(
-          `Hola ${client}. Te envio el reporte de productos comprados. PDF: ${currentProductPdfUrl}`
-        );
-        window.open(`https://wa.me/${phone}?text=${message}`, "_blank");
+        const message = `Hola ${client}. Te envio el reporte de productos comprados.`;
+        window.InvagroShare.send({ url: currentProductPdfUrl, filename: "Productos por cliente.pdf", message, phone: productPhoneInput.value });
       });
     }
   </script>

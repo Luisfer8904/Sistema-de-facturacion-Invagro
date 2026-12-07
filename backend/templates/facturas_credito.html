@@ -55,13 +55,29 @@
                 <div class="report-actions">
                   <a class="primary-button" href="{{ recibo_url }}" target="_blank">Ver PDF</a>
                   {% if whatsapp_url %}
-                    <a class="secondary-button" href="{{ whatsapp_url }}" target="_blank">Enviar por WhatsApp</a>
+                    <a class="whatsapp-button" id="receipt-whatsapp" href="{{ whatsapp_url }}" target="_blank" rel="noopener"
+                       data-pdf-url="{{ recibo_url }}">Enviar por WhatsApp</a>
                   {% endif %}
                 </div>
               </div>
             </div>
           </div>
           <script>
+            (function () {
+              const receiptWhatsapp = document.getElementById("receipt-whatsapp");
+              if (!receiptWhatsapp || !window.InvagroShare) return;
+              const receiptUrl = receiptWhatsapp.dataset.pdfUrl;
+              const receiptName = "Recibo de pago.pdf";
+              window.InvagroShare.prepare(receiptUrl, receiptName);
+              receiptWhatsapp.addEventListener("click", (event) => {
+                event.preventDefault();
+                window.InvagroShare.send({
+                  url: receiptUrl,
+                  filename: receiptName,
+                  message: "Hola, te envio el recibo de tu pago. Gracias.",
+                });
+              });
+            })();
             const receiptModal = document.getElementById("receipt-modal");
             const receiptCloseButtons = receiptModal
               ? receiptModal.querySelectorAll("[data-receipt-close]")

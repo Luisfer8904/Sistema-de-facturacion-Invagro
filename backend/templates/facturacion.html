@@ -160,7 +160,7 @@
                 <select id="cliente-select" class="cliente-select-hidden">
                   <option value="">Selecciona un cliente</option>
                   {% for cliente in clientes %}
-                    <option value="{{ cliente.id }}" data-rtn="{{ cliente.ruc_dni or '' }}">
+                    <option value="{{ cliente.id }}" data-rtn="{{ cliente.ruc_dni or '' }}" data-telefono="{{ cliente.telefono or '' }}">
                       {{ cliente.nombre }}
                     </option>
                   {% endfor %}
@@ -283,14 +283,15 @@
           </div>
         </div>
       </div>
+      <p class="invoice-saved-msg" id="invoice-saved-msg" hidden></p>
       <div class="form-actions">
         <button class="secondary-button" type="button" data-invoice-close>Cancelar</button>
         <button class="primary-button" type="button" id="confirm-invoice">Confirmar</button>
         <a class="secondary-button" id="invoice-pdf-link" href="#" target="_blank" style="display:none;">
           Ver PDF
         </a>
-        <a class="secondary-button" id="invoice-whatsapp-link" href="#" target="_blank" style="display:none;">
-          Enviar WhatsApp
+        <a class="whatsapp-button" id="invoice-whatsapp-link" href="#" target="_blank" rel="noopener" style="display:none;">
+          Enviar por WhatsApp
         </a>
       </div>
     </div>
@@ -949,6 +950,15 @@
       if (invoiceWhatsappLink) {
         invoiceWhatsappLink.style.display = "none";
         invoiceWhatsappLink.href = "#";
+        invoiceWhatsappLink.onclick = null;
+      }
+      document.querySelectorAll("#invoice-modal [data-invoice-close].secondary-button").forEach((btn) => {
+        if (btn.dataset.originalText) btn.textContent = btn.dataset.originalText;
+      });
+      const savedMsgReset = document.getElementById("invoice-saved-msg");
+      if (savedMsgReset) {
+        savedMsgReset.hidden = true;
+        savedMsgReset.textContent = "";
       }
       if (confirmInvoice) {
         confirmInvoice.style.display = "inline-flex";
@@ -1043,7 +1053,15 @@
             alert(result.error || "No se pudo guardar la factura.");
             return;
           }
-          alert(`Factura guardada: ${result.numero_factura}`);
+          const savedMsg = document.getElementById("invoice-saved-msg");
+          if (savedMsg) {
+            savedMsg.textContent = `Factura ${result.numero_factura} guardada.`;
+            savedMsg.hidden = false;
+          }
+          document.querySelectorAll("#invoice-modal [data-invoice-close].secondary-button").forEach((btn) => {
+            btn.dataset.originalText = btn.dataset.originalText || btn.textContent;
+            btn.textContent = "Cerrar";
+          });
           if (confirmInvoice) {
             confirmInvoice.style.display = "none";
           }
@@ -1053,14 +1071,24 @@
           }
           if (invoiceWhatsappLink && result.pdf_url) {
             const pdfUrl = new URL(result.pdf_url, window.location.origin).toString();
-            const clientName = clienteId && clientSelect ? clientSelect.options[clientSelect.selectedIndex]?.textContent.trim() : clienteNombre;
+            const selectedClientOption = clienteId && clientSelect ? clientSelect.options[clientSelect.selectedIndex] : null;
+            const clientName = selectedClientOption ? selectedClientOption.textContent.trim() : clienteNombre;
+            const clientPhone = selectedClientOption ? (selectedClientOption.dataset.telefono || "") : "";
             const greeting = clientName ? `Hola ${clientName},` : "Hola,";
             const tipoText = tipo === "credito" ? "credito" : "contado";
-            const message = encodeURIComponent(
-              `${greeting}\nSe genero una factura ${tipoText} por L ${modalTotalValue.toFixed(2)}.\nNo. ${result.numero_factura}\nPDF: ${pdfUrl}`
-            );
-            invoiceWhatsappLink.href = `https://wa.me/?text=${message}`;
+            const message = `${greeting}\nTe envio tu factura de ${tipoText} No. ${result.numero_factura} por L ${modalTotalValue.toFixed(2)}.\nGracias por tu compra.`;
+            const fileName = `Factura ${result.numero_factura}.pdf`;
+            const phoneDigits = window.InvagroShare ? window.InvagroShare.normalizePhone(clientPhone) : "";
+            invoiceWhatsappLink.href = `https://wa.me/${phoneDigits}?text=${encodeURIComponent(`${message}\n${pdfUrl}`)}`;
             invoiceWhatsappLink.style.display = "inline-flex";
+            invoiceWhatsappLink.onclick = (event) => {
+              if (!window.InvagroShare) return;
+              event.preventDefault();
+              window.InvagroShare.send({ url: pdfUrl, filename: fileName, message, phone: clientPhone });
+            };
+            if (window.InvagroShare) {
+              window.InvagroShare.prepare(pdfUrl, fileName);
+            }
           }
           // Mantener modal abierto para que pueda ver PDF/WhatsApp.
         } catch (error) {
