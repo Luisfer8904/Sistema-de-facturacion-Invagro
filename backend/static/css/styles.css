@@ -9543,3 +9543,15 @@ body.role-admin .user-pill::before {
     padding-top: calc(16px + env(safe-area-inset-top)) !important;
   }
 }
+
+/* Botón de chat más discreto en celular para no tapar totales ni botones */
+@media (max-width: 720px) {
+  .chat-fab {
+    width: 46px !important;
+    height: 46px !important;
+    right: 12px !important;
+    bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+    font-size: 1.2rem !important;
+    opacity: 0.92;
+  }
+}

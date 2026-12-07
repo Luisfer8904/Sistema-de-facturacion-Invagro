@@ -266,7 +266,7 @@ def create_app():
         return f"CP-{datetime.utcnow():%Y%m%d%H%M%S}"
 
     def build_invoice_pdf_filename(numero_factura, token=None):
-        safe_base = re.sub(r"[\\/\\s]+", "-", numero_factura).strip("-")
+        safe_base = re.sub(r"[\\/\s]+", "-", numero_factura).strip("-")
         safe_name = secure_filename(safe_base) or "factura"
         if token:
             safe_token = re.sub(r"[^a-zA-Z0-9_-]+", "", token)
@@ -6593,6 +6593,8 @@ def create_app():
     def reportes_ventas():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         start_raw = (data.get("start_date") or "").strip()
@@ -6609,6 +6611,8 @@ def create_app():
     def reportes_ventas_pdf():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         start_raw = (data.get("start_date") or "").strip()
@@ -6621,7 +6625,7 @@ def create_app():
         ventas, totales = query_sales_report(start_date, end_exclusive)
         settings = get_business_settings()
         safe_base = f"ventas-{datetime.utcnow():%Y%m%d%H%M%S}"
-        filename = build_invoice_pdf_filename(safe_base)
+        filename = build_invoice_pdf_filename(safe_base, token=uuid4().hex[:16])
         file_path = os.path.join(app.config["INVOICE_PDF_FOLDER"], filename)
         cleanup_old_pdfs(app.config["INVOICE_PDF_FOLDER"], prefix="ventas-")
         create_sales_report_pdf(
@@ -6634,6 +6638,8 @@ def create_app():
     def reportes_productos_top():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         start_raw = (data.get("start_date") or "").strip()
@@ -6683,6 +6689,8 @@ def create_app():
     def reportes_productos_top_pdf():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         start_raw = (data.get("start_date") or "").strip()
@@ -6727,7 +6735,7 @@ def create_app():
         total_vendido = sum(item["total"] for item in productos_data)
         settings = get_business_settings()
         safe_base = f"top-productos-{datetime.utcnow():%Y%m%d%H%M%S}"
-        filename = build_invoice_pdf_filename(safe_base)
+        filename = build_invoice_pdf_filename(safe_base, token=uuid4().hex[:16])
         file_path = os.path.join(app.config["INVOICE_PDF_FOLDER"], filename)
         cleanup_old_pdfs(app.config["INVOICE_PDF_FOLDER"], prefix="top-productos-")
         create_top_products_pdf(
@@ -6740,6 +6748,8 @@ def create_app():
     def reportes_compras_cliente():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         cliente_id = data.get("cliente_id")
@@ -6782,6 +6792,8 @@ def create_app():
     def reportes_compras_cliente_pdf():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         cliente_id = data.get("cliente_id")
@@ -6823,7 +6835,7 @@ def create_app():
         total_compras = sum(item["total"] for item in facturas_data)
         settings = get_business_settings()
         safe_base = f"compras-cliente-{cliente_id}-{datetime.utcnow():%Y%m%d%H%M%S}"
-        filename = build_invoice_pdf_filename(safe_base)
+        filename = build_invoice_pdf_filename(safe_base, token=uuid4().hex[:16])
         file_path = os.path.join(app.config["INVOICE_PDF_FOLDER"], filename)
         cleanup_old_pdfs(app.config["INVOICE_PDF_FOLDER"], prefix="compras-cliente-")
         create_client_purchases_pdf(
@@ -6876,6 +6888,8 @@ def create_app():
     def reportes_productos_cliente():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         cliente_id = data.get("cliente_id")
@@ -6901,6 +6915,8 @@ def create_app():
     def reportes_productos_cliente_pdf():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         cliente_id = data.get("cliente_id")
@@ -6926,7 +6942,7 @@ def create_app():
         total_compras = sum(item["total"] for item in productos)
         settings = get_business_settings()
         safe_base = f"productos-cliente-{cliente_id}-{datetime.utcnow():%Y%m%d%H%M%S}"
-        filename = build_invoice_pdf_filename(safe_base)
+        filename = build_invoice_pdf_filename(safe_base, token=uuid4().hex[:16])
         file_path = os.path.join(app.config["INVOICE_PDF_FOLDER"], filename)
         cleanup_old_pdfs(app.config["INVOICE_PDF_FOLDER"], prefix="productos-cliente-")
         create_products_by_client_pdf(
@@ -7432,6 +7448,8 @@ def create_app():
     def reportes_estado_cuenta_pdf():
         if not session.get("user"):
             return jsonify({"error": "No autorizado"}), 401
+        if not current_user_is_admin():
+            return jsonify({"error": "Solo administradores pueden ver reportes"}), 403
 
         data = request.get_json(silent=True) or {}
         cliente_id = data.get("cliente_id")
@@ -7473,7 +7491,7 @@ def create_app():
             )
         settings = get_business_settings()
         safe_base = f"estado-cuenta-{cliente_id}-{datetime.utcnow():%Y%m%d%H%M%S}"
-        filename = build_invoice_pdf_filename(safe_base)
+        filename = build_invoice_pdf_filename(safe_base, token=uuid4().hex[:16])
         file_path = os.path.join(app.config["INVOICE_PDF_FOLDER"], filename)
         cleanup_old_pdfs(app.config["INVOICE_PDF_FOLDER"], prefix="estado-cuenta-")
         create_account_statement_pdf(
@@ -8247,7 +8265,7 @@ def create_app():
             return redirect(url_for("cobros_personales", status="invalid_charge"))
 
         safe_base = f"orden-entrega-{cobro.id}-{datetime.utcnow():%Y%m%d%H%M%S}"
-        filename = build_invoice_pdf_filename(safe_base)
+        filename = build_invoice_pdf_filename(safe_base, token=uuid4().hex[:16])
         file_path = os.path.join(app.config["INVOICE_PDF_FOLDER"], filename)
         cleanup_old_pdfs(app.config["INVOICE_PDF_FOLDER"], prefix="orden-entrega-")
         create_personal_charge_order_pdf(file_path, settings, cobro, usuario, details)
@@ -8947,7 +8965,7 @@ def create_app():
                 }
                 for producto, cantidad, precio, linea, descuento_unit in detalles
             ]
-            random_token = uuid4().hex[:6]
+            random_token = uuid4().hex[:16]
             pdf_filename = build_invoice_pdf_filename(numero_factura, token=random_token)
             pdf_path = os.path.join(app.config["INVOICE_PDF_FOLDER"], pdf_filename)
             create_invoice_pdf(
