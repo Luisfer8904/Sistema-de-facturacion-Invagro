@@ -56,33 +56,79 @@
           <div class="form-error">{{ error }}</div>
         {% endif %}
 
-        <section class="module-table">
-          <div class="table-header table-four">
-            <span>Cliente</span>
-            <span>Documento</span>
-            <span>Contacto</span>
-            <span>Acciones</span>
+        <section class="client-toolbar">
+          <label>
+            <span>Buscar cliente</span>
+            <input type="search" id="client-card-search" placeholder="Nombre, RTN, telefono o correo" />
+          </label>
+          <div class="client-count">
+            <strong>{{ "{:,}".format(clientes|length) }}</strong>
+            <span>clientes registrados</span>
           </div>
+        </section>
+
+        <section class="client-cards-grid" id="client-cards-grid">
           {% if clientes %}
             {% for cliente in clientes %}
-              <div class="table-row table-four">
-                <span>{{ cliente.nombre }}</span>
-                <span>{{ cliente.ruc_dni or '-' }}</span>
-                <span>{{ cliente.telefono or cliente.email or '-' }}</span>
-                <span class="table-actions">
+              {% set contacto = cliente.telefono or cliente.email or '-' %}
+              {% set inicial = (cliente.nombre or 'C')[:1]|upper %}
+              <article
+                class="client-card"
+                data-search="{{ (cliente.nombre or '')|lower }} {{ (cliente.ruc_dni or '')|lower }} {{ (cliente.telefono or '')|lower }} {{ (cliente.email or '')|lower }}"
+              >
+                <div class="client-card-head">
+                  <div class="client-avatar">{{ inicial }}</div>
+                  <div>
+                    <h3>{{ cliente.nombre }}</h3>
+                    <span>{{ cliente.ruc_dni or 'Sin documento' }}</span>
+                  </div>
+                </div>
+
+                <div class="client-contact-list">
+                  <div>
+                    <span>Contacto</span>
+                    <strong>{{ contacto }}</strong>
+                  </div>
+                  <div>
+                    <span>Direccion</span>
+                    <strong>{{ cliente.direccion or 'Sin direccion' }}</strong>
+                  </div>
+                  <div>
+                    <span>Ultima actividad</span>
+                    <strong>{{ cliente.ultima_actividad }}</strong>
+                  </div>
+                </div>
+
+                <div class="client-metrics">
+                  <div>
+                    <span>Total facturado</span>
+                    <strong>L {{ "{:,.2f}".format(cliente.total_facturado or 0) }}</strong>
+                    <small>{{ "{:,}".format(cliente.facturas or 0) }} facturas</small>
+                  </div>
+                  <div>
+                    <span>Credito pendiente</span>
+                    <strong>L {{ "{:,.2f}".format(cliente.saldo_credito or 0) }}</strong>
+                    <small>{{ "{:,}".format(cliente.facturas_credito or 0) }} facturas</small>
+                  </div>
+                  <div>
+                    <span>Cobros personales</span>
+                    <strong>L {{ "{:,.2f}".format(cliente.saldo_cobros_personales or 0) }}</strong>
+                    <small>{{ "{:,}".format(cliente.cobros_personales or 0) }} cuentas</small>
+                  </div>
+                </div>
+
+                <div class="client-card-actions">
                   <a class="secondary-button" href="/clientes/{{ cliente.id }}/edit">Editar</a>
                   <form method="post" action="/clientes/{{ cliente.id }}/delete">
                     <button class="danger-button" type="submit">Eliminar</button>
                   </form>
-                </span>
-              </div>
+                </div>
+              </article>
             {% endfor %}
           {% else %}
-            <div class="table-row table-four">
-              <span>Sin registros</span>
-              <span>-</span>
-              <span>-</span>
-              <span>-</span>
+            <div class="empty-state client-empty-state">
+              <strong>Sin clientes registrados</strong>
+              <span>Crea el primer cliente para comenzar a facturar.</span>
             </div>
           {% endif %}
         </section>
@@ -140,6 +186,17 @@
         if (event.target === modal) {
           modal.classList.remove("open");
         }
+      });
+    }
+
+    const clientSearch = document.getElementById("client-card-search");
+    const clientCards = Array.from(document.querySelectorAll(".client-card"));
+    if (clientSearch) {
+      clientSearch.addEventListener("input", () => {
+        const query = clientSearch.value.trim().toLowerCase();
+        clientCards.forEach((card) => {
+          card.style.display = card.dataset.search.includes(query) ? "" : "none";
+        });
       });
     }
   </script>

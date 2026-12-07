@@ -76,6 +76,16 @@
             <p>Filtra por fechas y revisa los productos mas vendidos.</p>
             <span class="tool-action">Abrir →</span>
           </button>
+          <button class="tool-card" type="button" data-sales-open>
+            <div class="tool-icon tool-teal">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 4h16v16H4V4zm3 4v2h10V8H7zm0 4v2h10v-2H7zm0 4v2h6v-2H7z" />
+              </svg>
+            </div>
+            <h3>Ventas</h3>
+            <p>Filtra por fechas y revisa facturas, pagos y saldos.</p>
+            <span class="tool-action">Abrir →</span>
+          </button>
           <button class="tool-card" type="button" data-client-open>
             <div class="tool-icon tool-amber">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -215,6 +225,68 @@
         <button class="secondary-button" type="button" data-top-close>Cerrar</button>
         <button class="primary-button" type="button" id="top-pdf">Generar PDF</button>
         <button class="secondary-button" type="button" id="top-whatsapp">Enviar PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="sales-modal">
+    <div class="modal-card report-modal-card sales-modal-card">
+      <div class="modal-header">
+        <div>
+          <h3>Reporte de ventas</h3>
+          <span id="sales-range-label">Rango: -</span>
+        </div>
+        <button class="modal-close" type="button" data-sales-close>×</button>
+      </div>
+      <div class="report-modal-body">
+        <div class="report-form">
+          <label>
+            <span>Desde</span>
+            <input type="date" id="sales-start" />
+          </label>
+          <label>
+            <span>Hasta</span>
+            <input type="date" id="sales-end" />
+          </label>
+          <button class="primary-button" type="button" id="sales-search">Buscar</button>
+        </div>
+        <div class="report-table report-table-sales">
+          <div class="report-table-header report-table-header-sales">
+            <span>Factura</span>
+            <span>Fecha</span>
+            <span>Cliente</span>
+            <span>Estado</span>
+            <span>Total</span>
+            <span>Abonado</span>
+            <span>Saldo</span>
+          </div>
+          <div class="report-table-body" id="sales-table-body">
+            <div class="report-table-row is-empty">Selecciona un rango de fechas.</div>
+          </div>
+        </div>
+        <div class="report-summary report-summary-sales">
+          <div>
+            <span>Total ventas</span>
+            <strong id="sales-total-label">L 0.00</strong>
+          </div>
+          <div>
+            <span>Total abonado</span>
+            <strong id="sales-paid-label">L 0.00</strong>
+          </div>
+          <div>
+            <span>Saldo pendiente</span>
+            <strong id="sales-balance-label">L 0.00</strong>
+          </div>
+          <div>
+            <span>Facturas</span>
+            <strong id="sales-count-label">0</strong>
+          </div>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="secondary-button" type="button" data-sales-close>Cerrar</button>
+        <button class="primary-button" type="button" id="sales-pdf">Generar PDF</button>
+        <button class="secondary-button" type="button" id="sales-whatsapp">Enviar PDF</button>
       </div>
     </div>
   </div>
@@ -427,6 +499,20 @@
     const topRangeLabel = document.getElementById("top-range-label");
     const topPdfButton = document.getElementById("top-pdf");
     const topWhatsappButton = document.getElementById("top-whatsapp");
+    const salesModal = document.getElementById("sales-modal");
+    const salesOpenButtons = document.querySelectorAll("[data-sales-open]");
+    const salesCloseButtons = document.querySelectorAll("[data-sales-close]");
+    const salesStartInput = document.getElementById("sales-start");
+    const salesEndInput = document.getElementById("sales-end");
+    const salesSearchButton = document.getElementById("sales-search");
+    const salesPdfButton = document.getElementById("sales-pdf");
+    const salesWhatsappButton = document.getElementById("sales-whatsapp");
+    const salesTableBody = document.getElementById("sales-table-body");
+    const salesTotalLabel = document.getElementById("sales-total-label");
+    const salesPaidLabel = document.getElementById("sales-paid-label");
+    const salesBalanceLabel = document.getElementById("sales-balance-label");
+    const salesCountLabel = document.getElementById("sales-count-label");
+    const salesRangeLabel = document.getElementById("sales-range-label");
     const clientModal = document.getElementById("client-modal");
     const clientOpenButtons = document.querySelectorAll("[data-client-open]");
     const clientCloseButtons = document.querySelectorAll("[data-client-close]");
@@ -457,6 +543,7 @@
     const productRangeLabel = document.getElementById("product-range-label");
     let currentProductPdfUrl = "";
     let currentTopPdfUrl = "";
+    let currentSalesPdfUrl = "";
     let currentClientPdfUrl = "";
 
     const currencyFormatter = new Intl.NumberFormat("es-HN", {
@@ -632,6 +719,14 @@
       topTableBody.appendChild(row);
     };
 
+    const renderSalesEmpty = (message) => {
+      salesTableBody.innerHTML = "";
+      const row = document.createElement("div");
+      row.className = "report-table-row is-empty";
+      row.textContent = message;
+      salesTableBody.appendChild(row);
+    };
+
     const renderClientEmpty = (message) => {
       clientTableBody.innerHTML = "";
       const row = document.createElement("div");
@@ -754,6 +849,128 @@
         }
         const message = encodeURIComponent(
           `Hola, te envio el reporte de top productos. PDF: ${currentTopPdfUrl}`
+        );
+        window.open(`https://wa.me/?text=${message}`, "_blank");
+      });
+    }
+
+    const openSalesModal = () => {
+      const today = new Date();
+      const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+      salesStartInput.value = toDateInputValue(startOfMonth);
+      salesEndInput.value = toDateInputValue(today);
+      salesRangeLabel.textContent = `Rango: ${formatRangeLabel(salesStartInput.value, salesEndInput.value)}`;
+      currentSalesPdfUrl = "";
+      renderSalesEmpty("Selecciona un rango de fechas.");
+      salesTotalLabel.textContent = formatCurrency(0);
+      salesPaidLabel.textContent = formatCurrency(0);
+      salesBalanceLabel.textContent = formatCurrency(0);
+      salesCountLabel.textContent = "0";
+      salesModal.classList.add("open");
+    };
+
+    salesOpenButtons.forEach((button) => {
+      button.addEventListener("click", openSalesModal);
+    });
+    salesCloseButtons.forEach((button) => {
+      button.addEventListener("click", () => salesModal.classList.remove("open"));
+    });
+    if (salesModal) {
+      salesModal.addEventListener("click", (event) => {
+        if (event.target === salesModal) {
+          salesModal.classList.remove("open");
+        }
+      });
+    }
+    if (salesSearchButton) {
+      salesSearchButton.addEventListener("click", async () => {
+        const startValue = salesStartInput.value;
+        const endValue = salesEndInput.value;
+        if (!startValue || !endValue) {
+          renderSalesEmpty("Selecciona un rango de fechas.");
+          return;
+        }
+        salesRangeLabel.textContent = `Rango: ${formatRangeLabel(startValue, endValue)}`;
+        currentSalesPdfUrl = "";
+        try {
+          const response = await fetch("/reportes/ventas", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ start_date: startValue, end_date: endValue }),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.error || "No se pudo cargar.");
+          }
+          const ventas = result.ventas || [];
+          const totales = result.totales || {};
+          salesTableBody.innerHTML = "";
+          if (!ventas.length) {
+            renderSalesEmpty("No hay ventas en el rango seleccionado.");
+            salesTotalLabel.textContent = formatCurrency(0);
+            salesPaidLabel.textContent = formatCurrency(0);
+            salesBalanceLabel.textContent = formatCurrency(0);
+            salesCountLabel.textContent = "0";
+            return;
+          }
+          ventas.forEach((venta) => {
+            const row = document.createElement("div");
+            row.className = "report-table-row report-table-row-sales";
+            row.innerHTML = `
+              <span>${venta.numero_factura}</span>
+              <span>${venta.fecha}</span>
+              <span>${venta.cliente}</span>
+              <span>${venta.estado}</span>
+              <span>${formatCurrency(venta.total)}</span>
+              <span>${formatCurrency(venta.abonado)}</span>
+              <span>${formatCurrency(venta.saldo)}</span>
+            `;
+            salesTableBody.appendChild(row);
+          });
+          salesTotalLabel.textContent = formatCurrency(totales.total || 0);
+          salesPaidLabel.textContent = formatCurrency(totales.abonado || 0);
+          salesBalanceLabel.textContent = formatCurrency(totales.saldo || 0);
+          salesCountLabel.textContent = `${totales.cantidad || ventas.length}`;
+        } catch (error) {
+          renderSalesEmpty("No se pudo cargar el reporte.");
+        }
+      });
+    }
+    if (salesPdfButton) {
+      salesPdfButton.addEventListener("click", async () => {
+        const startValue = salesStartInput.value;
+        const endValue = salesEndInput.value;
+        if (!startValue || !endValue) {
+          alert("Selecciona un rango de fechas.");
+          return;
+        }
+        try {
+          const response = await fetch("/reportes/ventas/pdf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ start_date: startValue, end_date: endValue }),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.error || "No se pudo generar el PDF.");
+          }
+          currentSalesPdfUrl = result.pdf_url || "";
+          if (currentSalesPdfUrl) {
+            window.open(currentSalesPdfUrl, "_blank");
+          }
+        } catch (error) {
+          alert("No se pudo generar el PDF.");
+        }
+      });
+    }
+    if (salesWhatsappButton) {
+      salesWhatsappButton.addEventListener("click", () => {
+        if (!currentSalesPdfUrl) {
+          alert("Primero genera el PDF para poder enviarlo.");
+          return;
+        }
+        const message = encodeURIComponent(
+          `Hola, te envio el reporte de ventas. PDF: ${currentSalesPdfUrl}`
         );
         window.open(`https://wa.me/?text=${message}`, "_blank");
       });
