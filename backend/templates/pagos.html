@@ -111,7 +111,7 @@
     const paymentsFrom = document.getElementById("payments-from");
     const paymentsTo = document.getElementById("payments-to");
     const clearPaymentsSearch = document.getElementById("clear-payments-search");
-    const paymentRows = Array.from(document.querySelectorAll(".table-row.table-seven"));
+    const paymentRows = Array.from(document.querySelectorAll(".table-row.table-payments[data-date]"));
 
     const applyPaymentFilter = () => {
       const query = paymentsSearch ? paymentsSearch.value.trim().toLowerCase() : "";

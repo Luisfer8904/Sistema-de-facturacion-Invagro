@@ -9093,3 +9093,407 @@ body.role-admin .user-pill::before {
 @media (max-width: 430px) {
   .ganaderia-dashboard-actions { grid-template-columns: 1fr; }
 }
+
+/* ============================================================
+   DASHBOARD · ajustes para celular (≤ 720px)
+   ============================================================ */
+@media (max-width: 720px) {
+  /* Botones rapidos: una sola fila deslizable en vez de 3 filas */
+  body.dashboard-page .hero-actions {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+    margin: 0 -16px !important;
+    padding: 2px 16px 6px !important;
+    overflow-x: auto !important;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.dashboard-page .hero-actions::-webkit-scrollbar { display: none; }
+  body.dashboard-page .hero-actions .primary-button,
+  body.dashboard-page .hero-actions .secondary-button {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    padding: 10px 16px !important;
+    font-size: 0.86rem !important;
+    white-space: nowrap !important;
+    scroll-snap-align: start;
+  }
+
+  /* Grafica de ventas: titulo arriba, mes actual debajo */
+  body.dashboard-page .sales-chart-head {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  body.dashboard-page .sales-chart-head h3 {
+    font-size: 1.15rem !important;
+    line-height: 1.25 !important;
+  }
+  body.dashboard-page .sales-month-pill {
+    display: grid !important;
+    grid-template-columns: 1fr auto !important;
+    align-items: baseline !important;
+    gap: 2px 10px !important;
+    width: 100% !important;
+    text-align: left !important;
+  }
+  body.dashboard-page .sales-month-pill small {
+    grid-column: 1 / -1 !important;
+  }
+  body.dashboard-page .sales-chart-svg {
+    height: 170px !important;
+  }
+  body.dashboard-page .sales-chart-labels {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 2px !important;
+    overflow: visible !important;
+    font-size: 0.72rem !important;
+  }
+  body.dashboard-page .sales-chart-labels div {
+    min-width: 0 !important;
+    gap: 2px !important;
+  }
+  body.dashboard-page .sales-chart-labels strong {
+    font-size: 0.62rem !important;
+    letter-spacing: -0.01em;
+  }
+
+  /* Distribucion de saldos: total debajo del titulo */
+  body.dashboard-page .hero-panel-head {
+    display: grid !important;
+    gap: 4px !important;
+  }
+  body.dashboard-page .hero-panel-head strong {
+    font-size: 1.9rem !important;
+    white-space: nowrap !important;
+  }
+  body.dashboard-page .welcome-metrics.refined {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+  body.dashboard-page .welcome-metrics.refined .metric {
+    min-width: 0 !important;
+    padding: 12px !important;
+  }
+  body.dashboard-page .welcome-metrics.refined .metric span {
+    font-size: 0.78rem !important;
+    line-height: 1.25 !important;
+  }
+  body.dashboard-page .welcome-metrics.refined .metric strong {
+    font-size: 1rem !important;
+    white-space: nowrap !important;
+  }
+
+  /* Top 5 productos: leyenda en lista y grafica que cabe en pantalla */
+  body.dashboard-page .top-products-trend-card {
+    padding: 18px 16px !important;
+  }
+  body.dashboard-page .top-products-trend-head {
+    display: grid !important;
+    gap: 12px !important;
+  }
+  body.dashboard-page .top-products-trend-head h3 {
+    font-size: 1.15rem !important;
+  }
+  body.dashboard-page .top-products-legend {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    grid-auto-flow: row !important;
+    grid-auto-columns: auto !important;
+    gap: 0 !important;
+    margin: 14px 0 !important;
+    padding: 4px 0 !important;
+    overflow: visible !important;
+  }
+  body.dashboard-page .top-products-legend article {
+    grid-template-columns: 11px minmax(0, 1fr) auto !important;
+    padding: 9px 0 !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid #edf1ee !important;
+    min-width: 0 !important;
+  }
+  body.dashboard-page .top-products-legend article:last-child {
+    border-bottom: 0 !important;
+  }
+  body.dashboard-page .top-products-legend-dot {
+    grid-row: auto !important;
+  }
+  body.dashboard-page .top-products-legend b {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+    white-space: nowrap !important;
+  }
+  body.dashboard-page .top-products-chart-scroll {
+    overflow: visible !important;
+  }
+  body.dashboard-page .top-products-chart-canvas {
+    min-width: 0 !important;
+  }
+  body.dashboard-page .top-products-chart-frame {
+    height: 190px !important;
+    padding: 10px !important;
+  }
+  body.dashboard-page .top-products-chart-labels {
+    font-size: 0.72rem !important;
+  }
+
+  /* Pendientes de cobro: cada fila como tarjeta compacta */
+  body.dashboard-page .dashboard-pending-head .secondary-button {
+    white-space: nowrap !important;
+    padding: 8px 14px !important;
+  }
+  body.dashboard-page .dashboard-pending-panel,
+  body.dashboard-page .dashboard-pending-panel .module-table {
+    min-width: 0 !important;
+    width: 100% !important;
+    overflow: hidden !important;
+  }
+  body.dashboard-page .compact-table .table-header.dashboard-credit-table,
+  body.dashboard-page .compact-table .table-header.dashboard-personal-table {
+    display: none !important;
+  }
+  body.dashboard-page .compact-table .table-row.dashboard-credit-table,
+  body.dashboard-page .compact-table .table-row.dashboard-personal-table {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    gap: 4px 12px !important;
+    padding: 12px 14px !important;
+    align-items: start !important;
+  }
+  body.dashboard-page .compact-table .table-row > span {
+    min-width: 0 !important;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(1) {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(1) strong {
+    display: block !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(1) small {
+    display: block !important;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(5) {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+    color: #0f4c3a !important;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(2) {
+    grid-column: 1 / -1 !important;
+    font-weight: 600 !important;
+    color: #24342c !important;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(3),
+  body.dashboard-page .compact-table .table-row > span:nth-child(4) {
+    display: inline !important;
+    color: #718096 !important;
+    font-size: 0.8rem !important;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(3) {
+    grid-column: 1 !important;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(4) {
+    grid-column: 2 !important;
+    text-align: right !important;
+  }
+  body.dashboard-page .compact-table .table-row > span:nth-child(3) small {
+    display: block !important;
+  }
+
+  /* Tarjetas de totales: dos por fila */
+  body.dashboard-page .stats-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  body.dashboard-page .stats-grid .stat-card {
+    min-width: 0 !important;
+    padding: 14px !important;
+  }
+  body.dashboard-page .stats-grid .stat-card.featured {
+    grid-column: 1 / -1 !important;
+  }
+  body.dashboard-page .stats-grid .stat-label {
+    font-size: 0.78rem !important;
+    line-height: 1.25 !important;
+  }
+  body.dashboard-page .stats-grid .stat-value {
+    font-size: 1.1rem !important;
+    white-space: nowrap !important;
+  }
+
+  /* Dejar espacio para que el boton de chat no tape el contenido */
+  body.dashboard-page .content-area {
+    padding-bottom: 88px !important;
+  }
+}
+
+/* ============================================================
+   MENU LATERAL (drawer) · mas compacto en celular para que
+   quepan todas las opciones sin tapar "Configuración"
+   ============================================================ */
+@media (max-width: 720px) {
+  .app-sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+  }
+  .app-sidebar-brand {
+    min-height: 0 !important;
+    padding: 16px 18px !important;
+  }
+  .app-sidebar-logo {
+    width: 46px !important;
+    height: 46px !important;
+    flex-basis: 46px !important;
+    object-fit: contain !important;
+    background: #ffffff;
+  }
+  .app-sidebar-nav {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    padding: 12px 12px 8px !important;
+    gap: 2px !important;
+  }
+  .app-sidebar .sidebar-new-sale {
+    min-height: 48px !important;
+    margin-bottom: 6px !important;
+    padding: 11px 16px !important;
+  }
+  .app-nav-section {
+    padding: 10px 12px 4px !important;
+  }
+  .app-sidebar .nav-item {
+    min-height: 42px !important;
+    padding: 9px 12px !important;
+  }
+  .app-sidebar-footer {
+    padding: 8px 12px calc(12px + env(safe-area-inset-bottom)) !important;
+  }
+  .app-sidebar-footer .nav-item {
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px !important;
+    text-decoration: none !important;
+  }
+}
+
+/* ============================================================
+   TABLAS EN CELULAR · filas como tarjetas con etiqueta
+   (mobile_nav.js agrega .mobile-table-cards y data-label solo
+   en tablas que no tenian diseno movil propio)
+   ============================================================ */
+@media (max-width: 720px) {
+  .mobile-table-cards {
+    overflow: visible !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    display: grid !important;
+    gap: 10px !important;
+  }
+  .mobile-table-cards > .table-header {
+    display: none !important;
+  }
+  .mobile-table-cards > .table-row {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    padding: 14px 16px !important;
+    background: #ffffff !important;
+    border: 1px solid #e6ece8 !important;
+    border-radius: 14px !important;
+    box-shadow: 0 4px 12px rgba(12, 32, 28, 0.05) !important;
+  }
+  .mobile-table-cards > .table-row[style*="display: none"] {
+    display: none !important;
+  }
+  .mobile-table-cards > .table-row > * {
+    min-width: 0 !important;
+    overflow-wrap: anywhere;
+  }
+  .mobile-table-cards > .table-row > [data-label] {
+    display: grid !important;
+    grid-template-columns: 104px minmax(0, 1fr) !important;
+    align-items: baseline !important;
+    gap: 10px !important;
+    font-size: 0.9rem !important;
+    text-align: left !important;
+  }
+  .mobile-table-cards > .table-row > [data-label]::before {
+    content: attr(data-label);
+    color: #7b8a82;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .mobile-table-cards > .table-row > [data-label]:first-child {
+    display: block !important;
+    margin-bottom: 2px;
+    color: #1f2d27;
+    font-size: 1rem !important;
+    font-weight: 700;
+  }
+  .mobile-table-cards > .table-row > [data-label]:first-child::before {
+    display: none;
+  }
+  .mobile-table-cards > .table-row > .table-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    margin-top: 6px;
+  }
+  .mobile-table-cards > .table-row > .table-actions::before {
+    display: none !important;
+  }
+  .mobile-table-cards > .table-row > .table-actions form {
+    margin: 0;
+  }
+  .mobile-table-cards > .table-row.mobile-empty-row {
+    text-align: center !important;
+    color: #7b8a82 !important;
+  }
+  .mobile-table-cards > .table-row.mobile-empty-row > :first-child {
+    font-weight: 600;
+    font-size: 0.92rem !important;
+    color: #7b8a82;
+  }
+  .mobile-table-cards > .table-row.mobile-empty-row > .mobile-cell-empty,
+  .mobile-table-cards > .table-row > .mobile-cell-empty:not(:first-child) {
+    display: none !important;
+  }
+
+  /* Buscadores con fechas (Pagos y similares): no se salen de la pantalla */
+  body:not(.pos-page) .pos-search {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  body:not(.pos-page) .pos-search input[type="text"],
+  body:not(.pos-page) .pos-search input[type="search"],
+  body:not(.pos-page) .pos-search .primary-button {
+    grid-column: 1 / -1 !important;
+  }
+  body:not(.pos-page) .pos-search input,
+  body:not(.pos-page) .pos-search .primary-button {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+}

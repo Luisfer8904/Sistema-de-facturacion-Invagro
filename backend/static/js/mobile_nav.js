@@ -116,4 +116,78 @@
   } else {
     init();
   }
+
+  // ============================================================
+  // Tablas en celular: convierte filas en tarjetas con etiqueta.
+  // Solo actúa en tablas cuya cabecera queda apilada en celular
+  // (las pantallas que ya tienen diseño móvil propio no se tocan).
+  // ============================================================
+  var tableMedia = window.matchMedia("(max-width: 720px)");
+
+  function labelTables() {
+    var headers = document.querySelectorAll(".table-header");
+    for (var h = 0; h < headers.length; h++) {
+      var header = headers[h];
+      var parent = header.parentElement;
+      if (!parent || parent.getAttribute("data-mobile-labeled") === "1") continue;
+      var labels = [];
+      for (var c = 0; c < header.children.length; c++) {
+        labels.push((header.children[c].textContent || "").trim());
+      }
+      var rows = parent.querySelectorAll(":scope > .table-row");
+      for (var r = 0; r < rows.length; r++) {
+        var cells = rows[r].children;
+        if (cells.length !== labels.length) continue;
+        var first = (cells[0].textContent || "").trim();
+        var isEmpty = /^(sin |no hay)/i.test(first);
+        if (isEmpty) rows[r].classList.add("mobile-empty-row");
+        for (var k = 0; k < cells.length; k++) {
+          if (labels[k]) cells[k].setAttribute("data-label", labels[k]);
+          var txt = (cells[k].textContent || "").trim();
+          if ((txt === "-" || txt === "") && !cells[k].querySelector("a, button, img, svg, input, select")) {
+            cells[k].classList.add("mobile-cell-empty");
+          }
+        }
+      }
+      parent.setAttribute("data-mobile-labeled", "1");
+    }
+  }
+
+  function updateTableCards() {
+    var headers = document.querySelectorAll(".table-header");
+    for (var h = 0; h < headers.length; h++) {
+      var header = headers[h];
+      var parent = header.parentElement;
+      if (!parent) continue;
+      if (!tableMedia.matches) {
+        parent.classList.remove("mobile-table-cards");
+        continue;
+      }
+      if (parent.classList.contains("mobile-table-cards")) continue;
+      // Cabecera apilada = la pantalla no tiene diseño móvil propio.
+      var a = header.children[0];
+      var b = header.children[1];
+      var stacked =
+        a && b &&
+        getComputedStyle(header).display !== "none" &&
+        b.getBoundingClientRect().top > a.getBoundingClientRect().top + 4;
+      if (stacked) parent.classList.add("mobile-table-cards");
+    }
+  }
+
+  function initTables() {
+    labelTables();
+    updateTableCards();
+    if (tableMedia.addEventListener) {
+      tableMedia.addEventListener("change", updateTableCards);
+    } else if (tableMedia.addListener) {
+      tableMedia.addListener(updateTableCards);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initTables);
+  } else {
+    initTables();
+  }
 })();
