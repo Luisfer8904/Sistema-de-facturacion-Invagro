@@ -2210,6 +2210,23 @@ def create_app():
             format="%(asctime)s %(levelname)s %(name)s %(message)s",
         )
 
+    @app.get("/manifest.webmanifest")
+    def web_manifest():
+        response = send_from_directory(
+            app.static_folder, "manifest.webmanifest", mimetype="application/manifest+json"
+        )
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.get("/sw.js")
+    def service_worker():
+        response = send_from_directory(
+            app.static_folder, "sw.js", mimetype="application/javascript"
+        )
+        response.headers["Cache-Control"] = "no-cache"
+        response.headers["Service-Worker-Allowed"] = "/"
+        return response
+
     @app.get("/")
     def landing():
         return render_template("landing.html")

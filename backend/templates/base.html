@@ -6,7 +6,13 @@
     <meta name="theme-color" content="#0f4c3a" />
     <title>{% block title %}Sistema de Facturacion Invagro{% endblock %}</title>
     <link rel="icon" href="/static/assets/logo-cuadrado.png" />
-    <link rel="stylesheet" href="/static/css/styles.css?v=20261207-dashboard-movil" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Invagro" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="stylesheet" href="/static/css/styles.css?v=20261207-app" />
     <link rel="stylesheet" href="/static/css/invoice_analysis.css?v=20260813" />
     <link rel="stylesheet" href="/static/css/personal_charge_analysis.css?v=20260922-mobile-sales" />
   </head>
@@ -66,6 +72,13 @@
         });
       });
     </script>
-    <script src="/static/js/mobile_nav.js?v=20261207-tablas-movil"></script>
+    <script src="/static/js/mobile_nav.js?v=20261207-app"></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+        });
+      }
+    </script>
   </body>
 </html>

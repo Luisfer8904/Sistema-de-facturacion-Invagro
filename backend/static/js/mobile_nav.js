@@ -190,4 +190,68 @@
   } else {
     initTables();
   }
+  // ============================================================
+  // Instalar como app: botón en el menú lateral (solo si aún no
+  // está instalada). Android usa el aviso del navegador; en iPhone
+  // se muestran los pasos de "Agregar a inicio".
+  // ============================================================
+  var deferredInstall = null;
+  var isStandalone =
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+    window.navigator.standalone === true;
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+    showInstallButton();
+  });
+  window.addEventListener("appinstalled", function () {
+    deferredInstall = null;
+    var b = document.querySelector(".install-app-button");
+    if (b) b.remove();
+  });
+
+  function showInstallHelp() {
+    var old = document.querySelector(".install-app-help");
+    if (old) { old.remove(); return; }
+    var box = document.createElement("div");
+    box.className = "install-app-help";
+    box.setAttribute("role", "dialog");
+    box.innerHTML =
+      '<strong>Instalar Invagro</strong>' +
+      (isIOS
+        ? '<p>En Safari toca <b>Compartir</b> (el cuadro con la flecha) y luego <b>Agregar a inicio</b>.</p>'
+        : '<p>Abre el menú del navegador (⋮) y elige <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.</p>') +
+      '<button type="button">Entendido</button>';
+    box.querySelector("button").addEventListener("click", function () { box.remove(); });
+    document.body.appendChild(box);
+  }
+
+  function showInstallButton() {
+    if (isStandalone) return;
+    var footer = document.querySelector(".app-sidebar-footer");
+    if (!footer || footer.querySelector(".install-app-button")) return;
+    if (!deferredInstall && !isIOS) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "nav-item install-app-button";
+    btn.innerHTML = '<span class="app-nav-emoji" aria-hidden="true">📲</span><span class="nav-text">Instalar app</span>';
+    btn.addEventListener("click", function () {
+      if (deferredInstall) {
+        deferredInstall.prompt();
+        deferredInstall.userChoice.then(function () { deferredInstall = null; });
+      } else {
+        showInstallHelp();
+      }
+    });
+    footer.insertBefore(btn, footer.firstChild);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", showInstallButton);
+  } else {
+    showInstallButton();
+  }
 })();
