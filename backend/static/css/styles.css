@@ -9602,3 +9602,105 @@ body.role-admin .user-pill::before {
     font-size: 1rem;
   }
 }
+
+/* ============================================================
+   FICHA DE CLIENTE (/clientes/<id>) · pensada primero para celular
+   ============================================================ */
+.cd-page { max-width: 880px; margin: 0 auto; display: grid; gap: 16px; }
+.cd-back {
+  display: inline-grid; place-items: center;
+  width: 38px; height: 38px; margin-right: 6px;
+  border-radius: 12px; border: 1px solid #e3e9e5;
+  color: #0f4c3a; font-size: 1.2rem; font-weight: 800; text-decoration: none; background: #fff;
+}
+.cliente-detalle-page .topbar-left { display: flex; align-items: center; gap: 6px; }
+.cd-hero {
+  padding: 20px; border-radius: 20px; color: #fff;
+  background: linear-gradient(145deg, #0f4c3a 0%, #17694f 100%);
+  box-shadow: 0 14px 30px rgba(15, 76, 58, 0.25);
+  display: grid; gap: 18px;
+}
+.cd-hero-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.cd-avatar {
+  flex: 0 0 52px; width: 52px; height: 52px; border-radius: 16px;
+  display: grid; place-items: center; font-size: 1.4rem; font-weight: 800;
+  background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.cd-hero-name { min-width: 0; }
+.cd-hero-name h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; color: #fff; overflow-wrap: anywhere; }
+.cd-hero-name span { display: block; margin-top: 4px; color: rgba(255, 255, 255, 0.75); font-size: 0.86rem; }
+.cd-balance > span { color: rgba(255, 255, 255, 0.75); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.cd-balance > strong { display: block; margin: 4px 0 12px; font-size: 2.1rem; line-height: 1.1; color: #fff; }
+.cd-balance-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cd-balance-split div { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.14); }
+.cd-balance-split small { display: block; color: rgba(255, 255, 255, 0.75); font-size: 0.74rem; }
+.cd-balance-split b { display: block; margin-top: 3px; font-size: 1rem; white-space: nowrap; }
+.cd-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.cd-action {
+  display: grid; justify-items: center; gap: 4px; padding: 10px 6px;
+  border-radius: 14px; background: rgba(255, 255, 255, 0.12); color: #fff !important;
+  font-size: 0.78rem; font-weight: 700; text-decoration: none; text-align: center;
+}
+.cd-action span { font-size: 1.15rem; line-height: 1; }
+.cd-action-primary { background: #ffffff; color: #0f4c3a !important; }
+.cd-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cd-kpis article, .cd-section {
+  padding: 16px; border-radius: 18px; background: #fff;
+  border: 1px solid #e6ece8; box-shadow: 0 6px 16px rgba(12, 32, 28, 0.05);
+}
+.cd-kpis span { display: block; color: #7b8a82; font-size: 0.76rem; font-weight: 700; }
+.cd-kpis strong { display: block; margin: 6px 0 2px; color: #1f2d27; font-size: 1.15rem; }
+.cd-kpis small { color: #7b8a82; font-size: 0.78rem; }
+.cd-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.cd-section-head h3 { margin: 0; font-size: 1.05rem; color: #1f2d27; }
+.cd-count { min-width: 28px; padding: 3px 9px; border-radius: 999px; background: #eef3f0; color: #0f4c3a; font-weight: 800; font-size: 0.8rem; text-align: center; }
+.cd-hint { color: #7b8a82; font-size: 0.78rem; }
+.cd-list { display: grid; gap: 10px; }
+.cd-item { display: grid; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #f7faf8; border: 1px solid #edf2ef; color: inherit; text-decoration: none; }
+.cd-item-link:active { background: #eef4f0; }
+.cd-item-main { display: flex; justify-content: space-between; gap: 12px; }
+.cd-item-main > div:first-child { min-width: 0; display: grid; gap: 3px; }
+.cd-item-main strong { color: #1f2d27; font-size: 0.92rem; overflow-wrap: anywhere; }
+.cd-item-main small { color: #7b8a82; font-size: 0.78rem; }
+.cd-item-amount { text-align: right; white-space: nowrap; }
+.cd-item-amount b { display: block; color: #0f4c3a; font-size: 1rem; }
+.cd-age { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #e9f5ee; color: #146c43; font-style: normal; font-weight: 700; }
+.cd-age-warn { background: #fff4e0; color: #a35c00; }
+.cd-age-danger { background: #fde8e8; color: #b42318; }
+.cd-overdue { color: #b42318 !important; font-weight: 700; }
+.cd-progress, .cd-bar { height: 6px; border-radius: 999px; background: #e6ece8; overflow: hidden; }
+.cd-progress i, .cd-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22c55e, #0f766e); }
+.cd-item-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cd-item-actions .secondary-button, .cd-item-actions .whatsapp-button { min-height: 40px; justify-content: center; text-align: center; }
+.cd-products { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; counter-reset: prod; }
+.cd-products li { display: grid; gap: 6px; counter-increment: prod; }
+.cd-product-row { display: flex; justify-content: space-between; gap: 10px; }
+.cd-product-name { min-width: 0; color: #1f2d27; font-weight: 700; font-size: 0.9rem; }
+.cd-product-name::before { content: counter(prod) ". "; color: #7b8a82; }
+.cd-products b { color: #0f4c3a; white-space: nowrap; }
+.cd-products small { color: #7b8a82; font-size: 0.76rem; }
+.cd-status { font-weight: 700; }
+.cd-status-credito { color: #a35c00 !important; }
+.cd-status-pagada, .cd-status-contado { color: #146c43 !important; }
+.cd-empty { margin: 0; padding: 14px; border-radius: 14px; background: #f7faf8; color: #5f6f67; text-align: center; }
+@media (max-width: 720px) {
+  .cd-page { gap: 12px; padding-bottom: 90px; }
+  .cd-hero { padding: 18px 16px; border-radius: 18px; }
+  .cd-balance > strong { font-size: 1.9rem; }
+  .cliente-detalle-page .topbar .user-pill { display: none; }
+}
+
+/* Tarjetas de clientes: toda la tarjeta abre la ficha */
+.client-card[data-href] { cursor: pointer; }
+.client-card[data-href]:active { transform: scale(0.995); }
+.client-card-open {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: #0f4c3a; font-weight: 800; font-size: 0.86rem; text-decoration: none;
+}
+.cliente-option-meta {
+  display: block;
+  margin-top: 2px;
+  color: #7b8a82;
+  font-size: 0.76rem;
+  font-weight: 500;
+}

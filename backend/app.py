@@ -8636,6 +8636,146 @@ def create_app():
             url_for("facturas_historial", deleted=numero_factura)
         )
 
+    @app.get("/clientes/<int:cliente_id>")
+    @login_required
+    def cliente_detalle(cliente_id):
+        cliente = Cliente.query.get_or_404(cliente_id)
+        hoy = datetime.now()
+        desde_12m = hoy - timedelta(days=365)
+
+        facturas_pendientes = []
+        cobros_pendientes = []
+        top_productos = []
+        ultimas_facturas = []
+        total_12m = Decimal("0")
+        facturas_12m = 0
+        ultima_compra = None
+        try:
+            for factura in (
+                FacturaContado.query.filter_by(cliente_id=cliente.id, estado="credito")
+                .order_by(FacturaContado.fecha.asc())
+                .all()
+            ):
+                total = factura.total or Decimal("0")
+                abonado = factura.pago or Decimal("0")
+                saldo = max(total - abonado, Decimal("0"))
+                if saldo <= 0:
+                    continue
+                dias = (hoy - factura.fecha).days if factura.fecha else None
+                facturas_pendientes.append(
+                    {
+                        "id": factura.id,
+                        "numero": factura.numero_factura,
+                        "fecha": factura.fecha.strftime("%d/%m/%Y") if factura.fecha else "-",
+                        "dias": dias,
+                        "total": total,
+                        "abonado": abonado,
+                        "saldo": saldo,
+                        "pdf_url": (
+                            url_for("static", filename=f"invoices/{factura.pdf_filename}")
+                            if factura.pdf_filename
+                            else None
+                        ),
+                    }
+                )
+
+            for cobro in (
+                CobroPersonal.query.filter_by(cliente_id=cliente.id, estado="pendiente")
+                .order_by(CobroPersonal.fecha.asc())
+                .all()
+            ):
+                saldo = cobro.saldo or Decimal("0")
+                if saldo <= 0:
+                    continue
+                cobros_pendientes.append(
+                    {
+                        "id": cobro.id,
+                        "numero": cobro.numero_cobro,
+                        "concepto": cobro.concepto,
+                        "fecha": cobro.fecha.strftime("%d/%m/%Y") if cobro.fecha else "-",
+                        "vence": (
+                            cobro.fecha_vencimiento.strftime("%d/%m/%Y")
+                            if cobro.fecha_vencimiento
+                            else None
+                        ),
+                        "vencido": bool(
+                            cobro.fecha_vencimiento and cobro.fecha_vencimiento < hoy.date()
+                        ),
+                        "total": cobro.total or Decimal("0"),
+                        "saldo": saldo,
+                    }
+                )
+
+            stats = (
+                db.session.query(
+                    func.count(FacturaContado.id),
+                    func.coalesce(func.sum(FacturaContado.total), 0),
+                )
+                .filter(FacturaContado.cliente_id == cliente.id)
+                .filter(FacturaContado.estado != "anulada")
+                .filter(FacturaContado.fecha >= desde_12m)
+                .first()
+            )
+            facturas_12m = int(stats[0] or 0) if stats else 0
+            total_12m = (stats[1] or Decimal("0")) if stats else Decimal("0")
+            ultima_compra = (
+                db.session.query(func.max(FacturaContado.fecha))
+                .filter(FacturaContado.cliente_id == cliente.id)
+                .filter(FacturaContado.estado != "anulada")
+                .scalar()
+            )
+            top_productos = query_productos_por_cliente(
+                cliente.id, desde_12m, hoy + timedelta(days=1)
+            )[:5]
+            ultimas_facturas = [
+                {
+                    "numero": factura.numero_factura,
+                    "fecha": factura.fecha.strftime("%d/%m/%Y") if factura.fecha else "-",
+                    "total": factura.total or Decimal("0"),
+                    "estado": factura.estado,
+                    "pdf_url": (
+                        url_for("static", filename=f"invoices/{factura.pdf_filename}")
+                        if factura.pdf_filename
+                        else None
+                    ),
+                }
+                for factura in (
+                    FacturaContado.query.filter_by(cliente_id=cliente.id)
+                    .filter(FacturaContado.estado != "anulada")
+                    .order_by(FacturaContado.fecha.desc())
+                    .limit(5)
+                    .all()
+                )
+            ]
+        except SQLAlchemyError:
+            db.session.rollback()
+
+        saldo_credito = sum((f["saldo"] for f in facturas_pendientes), Decimal("0"))
+        saldo_cobros = sum((c["saldo"] for c in cobros_pendientes), Decimal("0"))
+        max_producto = max((p["total"] for p in top_productos), default=0) or 1
+        return render_template(
+            "cliente_detalle.html",
+            user=session["user"],
+            cliente=cliente,
+            facturas_pendientes=facturas_pendientes,
+            cobros_pendientes=cobros_pendientes,
+            saldo_credito=saldo_credito,
+            saldo_cobros=saldo_cobros,
+            saldo_total=saldo_credito + saldo_cobros,
+            top_productos=top_productos,
+            max_producto=max_producto,
+            ultimas_facturas=ultimas_facturas,
+            total_12m=total_12m,
+            facturas_12m=facturas_12m,
+            ultima_compra=ultima_compra.strftime("%d/%m/%Y") if ultima_compra else None,
+            dias_sin_comprar=(hoy - ultima_compra).days if ultima_compra else None,
+            telefono_whatsapp=(
+                ("504" + re.sub(r"\D", "", cliente.telefono or ""))
+                if len(re.sub(r"\D", "", cliente.telefono or "")) == 8
+                else re.sub(r"\D", "", cliente.telefono or "")
+            ),
+        )
+
     @app.route("/clientes/<int:cliente_id>/edit", methods=["GET", "POST"])
     def editar_cliente(cliente_id):
         if not session.get("user"):

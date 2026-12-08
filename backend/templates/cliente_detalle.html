@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}{{ cliente.nombre }} | Clientes | Invagro{% endblock %}
+{% block body_class %}page dashboard-page cliente-detalle-page{% endblock %}
+{% block content %}
+  <div class="dashboard-container">
+    <div class="main-content">
+      <div class="topbar">
+        <div class="topbar-left">
+          <a class="cd-back" href="/clientes" aria-label="Volver a clientes">←</a>
+          <h2>Cliente</h2>
+        </div>
+        <div class="topbar-right">
+          <span class="user-pill">Sesion: {{ user }}</span>
+        </div>
+      </div>
+
+      <main class="content-area cd-page">
+        {% set inicial = (cliente.nombre or 'C')[:1]|upper %}
+        <section class="cd-hero">
+          <div class="cd-hero-head">
+            <div class="cd-avatar">{{ inicial }}</div>
+            <div class="cd-hero-name">
+              <h1>{{ cliente.nombre }}</h1>
+              <span>{{ cliente.ruc_dni or 'Sin RTN' }}{% if cliente.telefono %} · {{ cliente.telefono }}{% endif %}</span>
+            </div>
+          </div>
+
+          <div class="cd-balance">
+            <span>Saldo pendiente</span>
+            <strong>L {{ "{:,.2f}".format(saldo_total) }}</strong>
+            <div class="cd-balance-split">
+              <div>
+                <small>Facturas a crédito</small>
+                <b>L {{ "{:,.2f}".format(saldo_credito) }}</b>
+              </div>
+              <div>
+                <small>Cobros personales</small>
+                <b>L {{ "{:,.2f}".format(saldo_cobros) }}</b>
+              </div>
+            </div>
+          </div>
+
+          <div class="cd-actions">
+            <a class="cd-action cd-action-primary" href="/facturacion?cliente_id={{ cliente.id }}">
+              <span aria-hidden="true">🧾</span>Nueva venta
+            </a>
+            {% if telefono_whatsapp %}
+              <a class="cd-action" href="https://wa.me/{{ telefono_whatsapp }}" target="_blank" rel="noopener">
+                <span aria-hidden="true">💬</span>WhatsApp
+              </a>
+              <a class="cd-action" href="tel:{{ cliente.telefono }}">
+                <span aria-hidden="true">📞</span>Llamar
+              </a>
+            {% endif %}
+            <a class="cd-action" href="/clientes/{{ cliente.id }}/edit">
+              <span aria-hidden="true">✏️</span>Editar
+            </a>
+          </div>
+        </section>
+
+        <section class="cd-kpis">
+          <article>
+            <span>Comprado (12 meses)</span>
+            <strong>L {{ "{:,.2f}".format(total_12m) }}</strong>
+            <small>{{ facturas_12m }} factura{{ '' if facturas_12m == 1 else 's' }}</small>
+          </article>
+          <article>
+            <span>Última compra</span>
+            <strong>{{ ultima_compra or 'Sin compras' }}</strong>
+            <small>
+              {% if dias_sin_comprar is not none %}
+                {% if dias_sin_comprar == 0 %}Hoy{% elif dias_sin_comprar == 1 %}Hace 1 día{% else %}Hace {{ dias_sin_comprar }} días{% endif %}
+              {% else %}-{% endif %}
+            </small>
+          </article>
+        </section>
+
+        <section class="cd-section">
+          <div class="cd-section-head">
+            <h3>Facturas pendientes</h3>
+            <span class="cd-count">{{ facturas_pendientes|length }}</span>
+          </div>
+          {% if facturas_pendientes %}
+            <div class="cd-list">
+              {% for f in facturas_pendientes %}
+                <article class="cd-item">
+                  <div class="cd-item-main">
+                    <div>
+                      <strong>{{ f.numero }}</strong>
+                      <small>
+                        {{ f.fecha }}
+                        {% if f.dias is not none %}
+                          <em class="cd-age{% if f.dias > 60 %} cd-age-danger{% elif f.dias > 30 %} cd-age-warn{% endif %}">{{ f.dias }} días</em>
+                        {% endif %}
+                      </small>
+                    </div>
+                    <div class="cd-item-amount">
+                      <b>L {{ "{:,.2f}".format(f.saldo) }}</b>
+                      <small>de L {{ "{:,.2f}".format(f.total) }}</small>
+                    </div>
+                  </div>
+                  {% if f.total and f.abonado %}
+                    {% set pct = (f.abonado / f.total * 100)|float %}
+                    <div class="cd-progress" title="Abonado {{ '%.0f'|format(pct) }}%"><i style="width: {{ '%.1f'|format(pct) }}%"></i></div>
+                  {% endif %}
+                  {% if f.pdf_url %}
+                    <div class="cd-item-actions">
+                      <a class="secondary-button" href="{{ f.pdf_url }}" target="_blank" rel="noopener">Ver PDF</a>
+                      <button class="whatsapp-button" type="button"
+                              data-share-pdf="{{ f.pdf_url }}"
+                              data-share-name="Factura {{ f.numero }}.pdf"
+                              data-share-message="Hola {{ cliente.nombre }}, te recuerdo la factura {{ f.numero }} con saldo pendiente de L {{ '{:,.2f}'.format(f.saldo) }}.">
+                        Enviar
+                      </button>
+                    </div>
+                  {% endif %}
+                </article>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="cd-empty">Sin facturas pendientes. 🎉</p>
+          {% endif %}
+        </section>
+
+        {% if cobros_pendientes %}
+          <section class="cd-section">
+            <div class="cd-section-head">
+              <h3>Cobros personales pendientes</h3>
+              <span class="cd-count">{{ cobros_pendientes|length }}</span>
+            </div>
+            <div class="cd-list">
+              {% for c in cobros_pendientes %}
+                <a class="cd-item cd-item-link" href="/cobros-personales">
+                  <div class="cd-item-main">
+                    <div>
+                      <strong>{{ c.numero }}</strong>
+                      <small>{{ c.concepto }}</small>
+                      {% if c.vence %}
+                        <small class="{{ 'cd-overdue' if c.vencido else '' }}">Vence {{ c.vence }}{% if c.vencido %} · vencido{% endif %}</small>
+                      {% endif %}
+                    </div>
+                    <div class="cd-item-amount">
+                      <b>L {{ "{:,.2f}".format(c.saldo) }}</b>
+                      <small>de L {{ "{:,.2f}".format(c.total) }}</small>
+                    </div>
+                  </div>
+                </a>
+              {% endfor %}
+            </div>
+          </section>
+        {% endif %}
+
+        <section class="cd-section">
+          <div class="cd-section-head">
+            <h3>Productos que más compra</h3>
+            <span class="cd-hint">Últimos 12 meses</span>
+          </div>
+          {% if top_productos %}
+            <ol class="cd-products">
+              {% for p in top_productos %}
+                <li>
+                  <div class="cd-product-row">
+                    <span class="cd-product-name">{{ p.nombre }}</span>
+                    <b>L {{ "{:,.0f}".format(p.total) }}</b>
+                  </div>
+                  <div class="cd-bar"><i style="width: {{ '%.1f'|format(p.total / max_producto * 100) }}%"></i></div>
+                  <small>{{ p.cantidad }} unidad{{ '' if p.cantidad == 1 else 'es' }}</small>
+                </li>
+              {% endfor %}
+            </ol>
+          {% else %}
+            <p class="cd-empty">Todavía no hay compras en los últimos 12 meses.</p>
+          {% endif %}
+        </section>
+
+        {% if ultimas_facturas %}
+          <section class="cd-section">
+            <div class="cd-section-head">
+              <h3>Últimas facturas</h3>
+            </div>
+            <div class="cd-list">
+              {% for f in ultimas_facturas %}
+                <{{ 'a' if f.pdf_url else 'div' }} class="cd-item cd-item-link"{% if f.pdf_url %} href="{{ f.pdf_url }}" target="_blank" rel="noopener"{% endif %}>
+                  <div class="cd-item-main">
+                    <div>
+                      <strong>{{ f.numero }}</strong>
+                      <small>{{ f.fecha }}</small>
+                    </div>
+                    <div class="cd-item-amount">
+                      <b>L {{ "{:,.2f}".format(f.total) }}</b>
+                      <small class="cd-status cd-status-{{ f.estado }}">{{ {'credito': 'Crédito', 'pagada': 'Pagada', 'contado': 'Contado'}.get(f.estado, f.estado) }}</small>
+                    </div>
+                  </div>
+                </{{ 'a' if f.pdf_url else 'div' }}>
+              {% endfor %}
+            </div>
+          </section>
+        {% endif %}
+      </main>
+    </div>
+  </div>
+  <script>
+    const shareButtons = document.querySelectorAll("[data-share-pdf]");
+    shareButtons.forEach((button, index) => {
+      const url = button.dataset.sharePdf;
+      const name = button.dataset.shareName;
+      if (window.InvagroShare) {
+        // Prepara de una vez los primeros PDFs; el resto al tocarlos.
+        if (index < 6) window.InvagroShare.prepare(url, name);
+        else button.addEventListener("pointerdown", () => window.InvagroShare.prepare(url, name), { once: true });
+      }
+      button.addEventListener("click", () => {
+        if (!window.InvagroShare) {
+          window.open(url, "_blank");
+          return;
+        }
+        window.InvagroShare.send({
+          url,
+          filename: name,
+          message: button.dataset.shareMessage,
+          phone: {{ (cliente.telefono or '')|tojson }},
+        });
+      });
+    });
+  </script>
+{% endblock %}

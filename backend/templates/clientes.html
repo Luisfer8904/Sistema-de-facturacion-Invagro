@@ -74,7 +74,8 @@
               {% set inicial = (cliente.nombre or 'C')[:1]|upper %}
               <article
                 class="client-card"
-                data-search="{{ (cliente.nombre or '')|lower }} {{ (cliente.ruc_dni or '')|lower }} {{ (cliente.telefono or '')|lower }} {{ (cliente.email or '')|lower }}"
+                data-href="/clientes/{{ cliente.id }}"
+                data-search="{{ cliente.nombre or '' }} {{ cliente.ruc_dni or '' }} {{ cliente.telefono or '' }} {{ cliente.email or '' }} {{ cliente.direccion or '' }}"
               >
                 <div class="client-card-head">
                   <div class="client-avatar">{{ inicial }}</div>
@@ -118,6 +119,7 @@
                 </div>
 
                 <div class="client-card-actions">
+                  <a class="primary-button client-card-open" href="/clientes/{{ cliente.id }}">Ver ficha →</a>
                   <a class="secondary-button" href="/clientes/{{ cliente.id }}/edit">Editar</a>
                   <form method="post" action="/clientes/{{ cliente.id }}/delete">
                     <button class="danger-button" type="submit">Eliminar</button>
@@ -191,13 +193,39 @@
 
     const clientSearch = document.getElementById("client-card-search");
     const clientCards = Array.from(document.querySelectorAll(".client-card"));
+    const clientGrid = document.getElementById("client-cards-grid");
+    let noResults = null;
+    const matchesClient = (text, query) =>
+      window.InvagroSearch
+        ? window.InvagroSearch.matches(text, query)
+        : text.toLowerCase().includes(query.trim().toLowerCase());
     if (clientSearch) {
       clientSearch.addEventListener("input", () => {
-        const query = clientSearch.value.trim().toLowerCase();
+        const query = clientSearch.value;
+        let visibles = 0;
         clientCards.forEach((card) => {
-          card.style.display = card.dataset.search.includes(query) ? "" : "none";
+          const show = matchesClient(card.dataset.search || "", query);
+          card.style.display = show ? "" : "none";
+          if (show) visibles += 1;
         });
+        if (!noResults && clientGrid) {
+          noResults = document.createElement("div");
+          noResults.className = "empty-state client-empty-state";
+          clientGrid.appendChild(noResults);
+        }
+        if (noResults) {
+          noResults.style.display = visibles ? "none" : "";
+          noResults.innerHTML = `<strong>Sin resultados</strong><span>No hay clientes que coincidan con "${query.replace(/[<>&"]/g, "")}".</span>`;
+        }
       });
     }
+
+    // Tocar la tarjeta abre la ficha del cliente (salvo botones y formularios)
+    clientCards.forEach((card) => {
+      card.addEventListener("click", (event) => {
+        if (event.target.closest("a, button, form, input")) return;
+        if (card.dataset.href) window.location.href = card.dataset.href;
+      });
+    });
   </script>
 {% endblock %}

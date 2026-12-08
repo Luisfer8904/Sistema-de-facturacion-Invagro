@@ -393,19 +393,31 @@
       const normalized = (query || "").toLowerCase().trim();
       clientOptionsContainer.innerHTML = "";
       let matches = 0;
+      const MAX_RESULTS = 40;
       clientOptions.forEach((option) => {
         if (!option.value) {
           return;
         }
-        const name = (option.textContent || "").toLowerCase();
-        if (!normalized || name.includes(normalized)) {
+        const name = option.textContent.trim();
+        const searchable = `${name} ${option.dataset.rtn || ""} ${option.dataset.telefono || ""}`;
+        const isMatch = window.InvagroSearch
+          ? window.InvagroSearch.matches(searchable, query || "")
+          : !normalized || name.toLowerCase().includes(normalized);
+        if (isMatch && matches < MAX_RESULTS) {
           matches += 1;
           const item = document.createElement("button");
           item.type = "button";
           item.className = "cliente-option";
           item.dataset.value = option.value;
           item.dataset.rtn = option.dataset.rtn || "";
-          item.textContent = option.textContent.trim();
+          item.textContent = name;
+          const extra = [option.dataset.rtn, option.dataset.telefono].filter(Boolean).join(" · ");
+          if (extra) {
+            const meta = document.createElement("small");
+            meta.className = "cliente-option-meta";
+            meta.textContent = extra;
+            item.appendChild(meta);
+          }
           if (clientSelect && clientSelect.value === option.value) {
             item.classList.add("active");
           }
@@ -426,8 +438,10 @@
         }
       });
       if (normalized) {
+        const normalizeName = (value) =>
+          window.InvagroSearch ? window.InvagroSearch.normalize(value) : (value || "").toLowerCase().trim();
         const exactMatch = clientOptions.some((option) => {
-          return option.value && (option.textContent || "").toLowerCase().trim() === normalized;
+          return option.value && normalizeName(option.textContent) === normalizeName(query);
         });
         if (!exactMatch) {
           const manual = document.createElement("button");
@@ -473,6 +487,13 @@
           clientPanel.classList.add("open");
         }
         renderClientOptions(clientSearch.value);
+        // En celular, subir el buscador para que la lista no quede detrás del teclado
+        if (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) {
+          setTimeout(() => {
+            const top = clientSearch.getBoundingClientRect().top + window.scrollY - 90;
+            window.scrollTo({ top, behavior: "smooth" });
+          }, 250);
+        }
       });
       clientSearch.addEventListener("input", (event) => {
         const value = event.target.value.trim();
@@ -502,6 +523,15 @@
     }
 
     renderClientOptions("");
+    // Nueva venta desde la ficha del cliente: /facturacion?cliente_id=ID
+    (() => {
+      const preset = new URLSearchParams(window.location.search).get("cliente_id");
+      if (!preset || !clientSelect) return;
+      const option = Array.from(clientSelect.options).find((opt) => opt.value === preset);
+      if (!option) return;
+      clientSelect.value = preset;
+      if (clientSearch) clientSearch.value = option.textContent.trim();
+    })();
     updateClientSelection();
 
     const updateTotals = () => {
