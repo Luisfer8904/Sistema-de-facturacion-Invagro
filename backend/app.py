@@ -1634,7 +1634,35 @@ def create_app():
         cajero_usuario,
         vendedor_usuario=None,
     ):
+        from reportlab.lib.styles import ParagraphStyle
+        from xml.sax.saxutils import escape as xml_escape
+
+        def esc(value, fallback="-"):
+            text = "" if value is None else str(value).strip()
+            return xml_escape(text) if text else fallback
+
+        def money(value):
+            return f"L {Decimal(str(value or 0)):,.2f}"
+
         styles = getSampleStyleSheet()
+        base_style = ParagraphStyle("InvBase", parent=styles["Normal"], fontSize=9, leading=11)
+        small_style = ParagraphStyle("InvSmall", parent=base_style, fontSize=8, leading=10)
+        company_style = ParagraphStyle("InvCompany", parent=base_style, fontSize=9, leading=12)
+        title_style = ParagraphStyle(
+            "InvTitle", parent=base_style, fontName="Helvetica-Bold", fontSize=14, leading=17,
+            alignment=1,
+        )
+        box_style = ParagraphStyle("InvBox", parent=base_style, alignment=1, leading=12)
+        cell_style = ParagraphStyle("InvCell", parent=base_style, fontSize=8.5, leading=10)
+        sign_label_style = ParagraphStyle(
+            "InvSignLabel", parent=small_style, alignment=1, fontName="Helvetica-Bold"
+        )
+        sign_hint_style = ParagraphStyle(
+            "InvSignHint", parent=small_style, alignment=1, textColor=colors.HexColor("#555555")
+        )
+        grid_color = colors.HexColor("#444444")
+        shade = colors.HexColor("#EEF2EC")
+
         doc = SimpleDocTemplate(
             file_path,
             pagesize=letter,
@@ -1642,74 +1670,117 @@ def create_app():
             rightMargin=22,
             topMargin=22,
             bottomMargin=22,
+            title=f"Factura {invoice.numero_factura}",
+            author=settings.nombre or "",
         )
         story = []
         usable_height = doc.height
         logo_path = os.path.join(app.static_folder, "assets", "logo.jpg")
         logo_image = None
         if os.path.exists(logo_path):
-            logo_image = Image(logo_path, width=60, height=60)
+            logo_image = Image(logo_path, width=64, height=64)
 
-        header_center = (
-            f"<b>{settings.nombre}</b><br/>"
-            f"{settings.direccion or ''}<br/>"
-            f"RTN: {settings.rtn or '-'} &nbsp;&nbsp; TEL: {settings.telefono or '-'}<br/>"
-            f"{settings.email or ''}"
+        # --- Encabezado: logo, datos del negocio y recuadro con numero de factura ---
+        company_lines = [f"<font size=13><b>{esc(settings.nombre, '')}</b></font>"]
+        if settings.direccion:
+            company_lines.append(esc(settings.direccion))
+        company_lines.append(
+            f"RTN: {esc(settings.rtn)} &nbsp;&nbsp; TEL: {esc(settings.telefono)}"
         )
-        header_right = (
-            f"<b>FACTURA</b><br/>{invoice.numero_factura}<br/>"
-            f"FECHA: {invoice.fecha.strftime('%d/%m/%Y %I:%M %p')}"
+        if settings.email:
+            company_lines.append(esc(settings.email))
+        header_center = Paragraph("<br/>".join(company_lines), company_style)
+        invoice_box = Table(
+            [
+                [Paragraph("FACTURA", title_style)],
+                [Paragraph(f"<b>No. {esc(invoice.numero_factura)}</b>", box_style)],
+                [Paragraph(f"FECHA: {invoice.fecha.strftime('%d/%m/%Y %I:%M %p')}", box_style)],
+            ],
+            colWidths=[170],
+        )
+        invoice_box.setStyle(
+            TableStyle(
+                [
+                    ("BOX", (0, 0), (-1, -1), 1, colors.black),
+                    ("BACKGROUND", (0, 0), (-1, 0), shade),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.6, colors.black),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
         )
         header_table = Table(
-            [[logo_image or "", Paragraph(header_center, styles["Normal"]), Paragraph(header_right, styles["Normal"])]],
-            colWidths=[90, 300, 130],
+            [[logo_image or "", header_center, invoice_box]],
+            colWidths=[76, doc.width - 76 - 172, 172],
         )
         header_table.setStyle(
             TableStyle(
                 [
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("ALIGN", (2, 0), (2, 0), "RIGHT"),
-                    ("LINEBELOW", (0, 0), (-1, 0), 0.75, colors.black),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LINEBELOW", (0, 0), (-1, 0), 1, colors.black),
                 ]
             )
         )
         story.append(header_table)
         story.append(Spacer(1, 6))
 
-        cliente_nombre = cliente.nombre if cliente else "N/A"
-        cliente_telefono = cliente.telefono if cliente else "-"
-        cliente_line = (
-            f"<b>CLIENTE:</b> {cliente_nombre} &nbsp;&nbsp; "
-            f"<b>RTN:</b> {invoice.rtn or '-'} &nbsp;&nbsp; "
-            f"<b>TEL:</b> {cliente_telefono}"
-        )
-        cliente_paragraph = Paragraph(cliente_line, styles["Normal"])
-        story.append(cliente_paragraph)
-        story.append(Spacer(1, 4))
-
+        # --- Datos del cliente y de la venta en un recuadro ---
         tipo_texto = "CONTADO" if tipo == "contado" else "CREDITO"
         cajero = get_user_display_name(cajero_usuario)
         vendedor = get_user_display_name(vendedor_usuario)
         estado = invoice.estado.upper() if invoice.estado else "-"
-        meta_line = (
-            f"<b>CAJERO:</b> {cajero} &nbsp;&nbsp; "
-            f"<b>VENDEDOR:</b> {vendedor} &nbsp;&nbsp; "
-            f"<b>TERMINOS:</b> {tipo_texto} &nbsp;&nbsp; "
-            f"<b>ESTADO:</b> {estado}"
+        cliente_nombre = cliente.nombre if cliente else "N/A"
+        cliente_telefono = cliente.telefono if cliente else None
+        cliente_direccion = getattr(cliente, "direccion", None) if cliente else None
+
+        def field(label, value):
+            return Paragraph(f"<b>{label}:</b> {esc(value)}", base_style)
+
+        info_rows = [
+            [field("CLIENTE", cliente_nombre), field("RTN", invoice.rtn), field("TEL", cliente_telefono)],
+        ]
+        if cliente_direccion and str(cliente_direccion).strip():
+            info_rows.append([field("DIRECCION", cliente_direccion), "", ""])
+        info_rows.append(
+            [
+                Paragraph(
+                    f"<b>CAJERO:</b> {esc(cajero)} &nbsp;&nbsp; <b>VENDEDOR:</b> {esc(vendedor)}",
+                    base_style,
+                ),
+                field("TERMINOS", tipo_texto),
+                field("ESTADO", estado),
+            ]
         )
-        meta_paragraph = Paragraph(meta_line, styles["Normal"])
-        story.append(meta_paragraph)
+        info_table = Table(info_rows, colWidths=[doc.width - 260, 140, 120])
+        info_style = [
+            ("BOX", (0, 0), (-1, -1), 0.75, grid_color),
+            ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.HexColor("#BBBBBB")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]
+        if len(info_rows) == 3:
+            info_style.append(("SPAN", (0, 1), (-1, 1)))
+        info_table.setStyle(TableStyle(info_style))
+        story.append(info_table)
         story.append(Spacer(1, 6))
 
+        # --- Detalle de productos ---
         data = [
             [
                 "CODIGO",
                 "DESCRIPCION",
                 "UNIDAD",
-                "CANTIDAD",
+                "CANT.",
                 "PRECIO UNIT.",
                 "DESCTO",
-                "ISV %",
+                "ISV",
                 "TOTAL",
             ]
         ]
@@ -1725,130 +1796,161 @@ def create_app():
             descuento_linea = Decimal(str(detalle.get("descuento", 0) or 0))
             data.append(
                 [
-                    producto.codigo,
-                    producto.nombre,
+                    esc(producto.codigo, ""),
+                    Paragraph(esc(producto.nombre, ""), cell_style),
                     "UNIDAD",
                     str(detalle["cantidad"]),
-                    f"L {detalle['precio']:.2f}",
-                    f"L {descuento_linea:.2f}",
+                    money(detalle["precio"]),
+                    money(descuento_linea),
                     isv_text,
-                    f"L {detalle['subtotal']:.2f}",
+                    money(detalle["subtotal"]),
                 ]
             )
-        def build_product_table(rows, header_font_size, body_font_size):
-            table_instance = Table(rows, colWidths=[50, 195, 50, 50, 68, 45, 35, 45])
-            table_instance.setStyle(
-                TableStyle(
-                    [
-                        ("BOX", (0, 0), (-1, -1), 0.75, colors.black),
-                        ("LINEBELOW", (0, 0), (-1, 0), 0.6, colors.black),
-                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                        ("FONTSIZE", (0, 0), (-1, 0), header_font_size),
-                        ("FONTSIZE", (0, 1), (-1, -1), body_font_size),
-                        ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
-                        ("BACKGROUND", (0, 0), (-1, 0), colors.whitesmoke),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-                        ("TOPPADDING", (0, 0), (-1, -1), 2),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-                    ]
+        product_col_widths = [52, doc.width - 52 - 44 - 40 - 66 - 56 - 32 - 72, 44, 40, 66, 56, 32, 72]
+
+        def build_product_table(rows, header_font_size, body_font_size, filled_rows):
+            table_instance = Table(rows, colWidths=product_col_widths, repeatRows=1)
+            style_rows = [
+                ("BOX", (0, 0), (-1, -1), 0.75, grid_color),
+                ("LINEBELOW", (0, 0), (-1, 0), 0.75, grid_color),
+                ("LINEBEFORE", (1, 0), (-1, -1), 0.25, colors.HexColor("#BBBBBB")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, 0), header_font_size),
+                ("FONTSIZE", (0, 1), (-1, -1), body_font_size),
+                ("ALIGN", (0, 0), (-1, 0), "CENTER"),
+                ("ALIGN", (2, 1), (2, -1), "CENTER"),
+                ("ALIGN", (3, 1), (5, -1), "RIGHT"),
+                ("ALIGN", (6, 1), (6, -1), "CENTER"),
+                ("ALIGN", (7, 1), (7, -1), "RIGHT"),
+                ("BACKGROUND", (0, 0), (-1, 0), shade),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ]
+            if filled_rows > 0:
+                style_rows.append(
+                    ("LINEBELOW", (0, 1), (-1, filled_rows), 0.25, colors.HexColor("#DDDDDD"))
                 )
-            )
+            table_instance.setStyle(TableStyle(style_rows))
             return table_instance
 
+        # --- Totales y notas ---
         isv_total = gravado_total * Decimal("0.15")
         total_final = Decimal(str(invoice.total or 0))
         total_en_letras = amount_to_words(total_final).upper()
         descuento_valor = Decimal(str(getattr(invoice, "descuento", 0) or 0))
         totals_data = [
-            ["DESCUENTOS Y REBAJAS", f"L {descuento_valor:.2f}"],
-            ["SUBTOTAL", f"L {invoice.subtotal:.2f}"],
-            ["IMPORTE EXENTO", f"L {exento_total:.2f}"],
-            ["IMPORTE EXONERADO", "L 0.00"],
-            ["IMPORTE GRAVADO 15%", f"L {gravado_total:.2f}"],
-            ["ISV 15.00%", f"L {isv_total:.2f}"],
-            ["TOTAL A PAGAR", f"L {total_final:.2f}"],
+            ["DESCUENTOS Y REBAJAS", money(descuento_valor)],
+            ["SUBTOTAL", money(invoice.subtotal)],
+            ["IMPORTE EXENTO", money(exento_total)],
+            ["IMPORTE EXONERADO", money(0)],
+            ["IMPORTE GRAVADO 15%", money(gravado_total)],
+            ["ISV 15.00%", money(isv_total)],
+            ["TOTAL A PAGAR", money(total_final)],
         ]
-        totals_table = Table(totals_data, colWidths=[130, 85], hAlign="RIGHT")
+        totals_table = Table(totals_data, colWidths=[128, 92], hAlign="RIGHT")
         totals_table.setStyle(
             TableStyle(
                 [
-                    ("BOX", (0, 0), (-1, -1), 0.75, colors.black),
+                    ("BOX", (0, 0), (-1, -1), 0.75, grid_color),
+                    ("LINEBELOW", (0, 0), (-1, -2), 0.25, colors.HexColor("#DDDDDD")),
+                    ("FONTSIZE", (0, 0), (-1, -2), 8.5),
                     ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, -1), (-1, -1), 10),
+                    ("LINEABOVE", (0, -1), (-1, -1), 0.75, grid_color),
                     ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-                    ("BACKGROUND", (0, -1), (-1, -1), colors.whitesmoke),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 3),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                    ("BACKGROUND", (0, -1), (-1, -1), shade),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
                     ("TOPPADDING", (0, 0), (-1, -1), 2),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ("TOPPADDING", (0, -1), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, -1), (-1, -1), 4),
                 ]
             )
         )
 
-        notes_text = (
-            "<b>DATOS DEL ADQUIRENTE EXONERADO</b><br/>"
-            "N° ORDEN DE COMPRA EXENTA:<br/>"
-            "N° CONST. REGISTRO EXONERADO:<br/>"
-            f"N° REGISTRO SAG:<br/>TOTAL EN LETRAS: {total_en_letras}"
+        notes_left = Table(
+            [
+                [Paragraph(f"<b>TOTAL EN LETRAS:</b> {esc(total_en_letras)}", base_style)],
+                [
+                    Paragraph(
+                        "<b>DATOS DEL ADQUIRENTE EXONERADO</b><br/>"
+                        "N° ORDEN DE COMPRA EXENTA:<br/>"
+                        "N° CONST. REGISTRO EXONERADO:<br/>"
+                        "N° REGISTRO SAG:",
+                        small_style,
+                    )
+                ],
+            ],
+            colWidths=[doc.width - 220 - 10],
         )
-        notes_paragraph = Paragraph(notes_text, styles["Normal"])
+        notes_left.setStyle(
+            TableStyle(
+                [
+                    ("BOX", (0, 0), (-1, -1), 0.75, grid_color),
+                    ("BACKGROUND", (0, 0), (-1, 0), shade),
+                    ("LINEBELOW", (0, 0), (-1, 0), 0.5, grid_color),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
+        )
         bottom_block = Table(
-            [[notes_paragraph, totals_table]],
-            colWidths=[doc.width - 215, 215],
+            [[notes_left, totals_table]],
+            colWidths=[doc.width - 220, 220],
         )
         bottom_block.setStyle(
             TableStyle(
                 [
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                 ]
             )
         )
 
-        # Calculate heights to stretch the product table and pin footer to the page bottom.
-        header_height = header_table.wrap(doc.width, usable_height)[1]
-        cliente_height = cliente_paragraph.wrap(doc.width, usable_height)[1]
-        meta_height = meta_paragraph.wrap(doc.width, usable_height)[1]
-        bottom_height = bottom_block.wrap(doc.width, usable_height)[1]
-
-        item_count = max(0, len(data) - 1)
-        if item_count > 18:
-            header_font_size = 7
-            body_font_size = 8
-        elif item_count > 12:
-            header_font_size = 8
-            body_font_size = 9
-        else:
-            header_font_size = 8
-            body_font_size = 9
-
-        product_table = build_product_table(data, header_font_size, body_font_size)
-        product_table.wrap(doc.width, usable_height)
-        base_table_height = product_table._height
-        row_height = product_table._rowHeights[1] if len(product_table._rowHeights) > 1 else 18
-        reserved_spacing = 6 + 4 + 6  # spacers after header, cliente y meta
-        extra_bottom_space = 142  # ~5 cm to leave room for legal/footer lines
-        target_table_height = max(
-            0,
-            usable_height
-            - (header_height + cliente_height + meta_height + bottom_height + reserved_spacing)
-            - extra_bottom_space,
+        # --- Firmas ---
+        sign_col = (doc.width - 60) / 2
+        signature_block = Table(
+            [
+                ["", "", ""],
+                [
+                    Paragraph("FIRMA DEL CLIENTE", sign_label_style),
+                    "",
+                    Paragraph("ENTREGADO POR / FIRMA AUTORIZADA", sign_label_style),
+                ],
+                [
+                    Paragraph("Recibi conforme. Nombre e identidad:", sign_hint_style),
+                    "",
+                    Paragraph(f"Por {esc(settings.nombre, 'el emisor')}", sign_hint_style),
+                ],
+            ],
+            colWidths=[sign_col, 60, sign_col],
+            rowHeights=[40, None, None],
         )
-        if base_table_height < target_table_height and row_height:
-            extra_rows = int((target_table_height - base_table_height) / row_height)
-            if extra_rows > 0:
-                data.extend([["", "", "", "", "", "", "", ""]] * extra_rows)
-                product_table = build_product_table(data, header_font_size, body_font_size)
+        signature_block.setStyle(
+            TableStyle(
+                [
+                    ("LINEBELOW", (0, 0), (0, 0), 0.9, colors.black),
+                    ("LINEBELOW", (2, 0), (2, 0), 0.9, colors.black),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 1), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
+        )
 
-        story.append(product_table)
-        story.append(Spacer(1, 4))
-        story.append(KeepTogether([bottom_block]))
-        story.append(Spacer(1, 4))
-
+        # --- Pie: mensaje y datos fiscales ---
         footer_blocks = []
         if settings.mensaje:
-            footer_blocks.append(Paragraph(settings.mensaje, styles["Normal"]))
+            footer_blocks.append(Paragraph(esc(settings.mensaje, ""), small_style))
         rango_texto = ""
         if settings.rango_autorizado_inicio or settings.rango_autorizado_fin:
             inicio = settings.rango_autorizado_inicio or "-"
@@ -1858,13 +1960,59 @@ def create_app():
             rango_texto = settings.rango_autorizado
         if settings.cai or rango_texto or settings.fecha_limite_emision:
             footer_text = (
-                f"CAI: {settings.cai or '-'}<br/>"
-                f"RANGO AUTORIZADO: {rango_texto or '-'}<br/>"
-                f"FECHA LIMITE DE EMISION: {settings.fecha_limite_emision or '-'}"
+                f"<b>CAI:</b> {esc(settings.cai)}<br/>"
+                f"<b>RANGO AUTORIZADO:</b> {esc(rango_texto)}<br/>"
+                f"<b>FECHA LIMITE DE EMISION:</b> {esc(settings.fecha_limite_emision)}"
             )
-            footer_blocks.append(Paragraph(footer_text, styles["Normal"]))
-        if footer_blocks:
-            story.append(KeepTogether(footer_blocks))
+            footer_blocks.append(Paragraph(footer_text, small_style))
+
+        # Calcular alturas para estirar la tabla de productos y dejar firmas y pie en la misma hoja.
+        header_height = header_table.wrap(doc.width, usable_height)[1]
+        info_height = info_table.wrap(doc.width, usable_height)[1]
+        bottom_height = bottom_block.wrap(doc.width, usable_height)[1]
+        signature_height = signature_block.wrap(doc.width, usable_height)[1]
+        footer_height = sum(
+            block.wrap(doc.width, usable_height)[1] + 2 for block in footer_blocks
+        )
+
+        item_count = max(0, len(data) - 1)
+        if item_count > 18:
+            header_font_size = 7
+            body_font_size = 8
+        else:
+            header_font_size = 8
+            body_font_size = 9
+
+        product_table = build_product_table(data, header_font_size, body_font_size, item_count)
+        product_table.wrap(doc.width, usable_height)
+        base_table_height = product_table._height
+        blank_probe = build_product_table(
+            [data[0], ["", "", "", "", "", "", "", ""]], header_font_size, body_font_size, 0
+        )
+        blank_probe.wrap(doc.width, usable_height)
+        row_height = blank_probe._rowHeights[1] or 14
+        reserved_spacing = 6 + 6 + 6 + 14 + 8  # espacios entre bloques
+        safety_margin = 24
+        target_table_height = max(
+            0,
+            usable_height
+            - (header_height + info_height + bottom_height + signature_height + footer_height)
+            - reserved_spacing
+            - safety_margin,
+        )
+        if base_table_height < target_table_height and row_height:
+            extra_rows = int((target_table_height - base_table_height) / row_height)
+            if extra_rows > 0:
+                data.extend([["", "", "", "", "", "", "", ""]] * extra_rows)
+                product_table = build_product_table(
+                    data, header_font_size, body_font_size, item_count
+                )
+
+        story.append(product_table)
+        story.append(Spacer(1, 6))
+        closing = [bottom_block, Spacer(1, 14), signature_block, Spacer(1, 8)]
+        closing.extend(footer_blocks)
+        story.append(KeepTogether(closing))
         doc.build(story)
 
     def create_personal_charge_order_pdf(file_path, settings, cobro, usuario, details=None):
