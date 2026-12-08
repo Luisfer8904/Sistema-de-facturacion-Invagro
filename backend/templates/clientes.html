@@ -67,6 +67,23 @@
           </div>
         </section>
 
+        {% set ns = namespace(n=0, total=0) %}
+        {% for c in clientes %}
+          {% set saldo_c = (c.saldo_credito or 0) + (c.saldo_cobros_personales or 0) %}
+          {% if saldo_c > 0 %}{% set ns.n = ns.n + 1 %}{% set ns.total = ns.total + saldo_c %}{% endif %}
+        {% endfor %}
+        <div class="client-filter" role="tablist" aria-label="Filtrar clientes">
+          <button type="button" class="client-filter-chip is-active" data-client-filter="todos">
+            Todos <b>{{ "{:,}".format(clientes|length) }}</b>
+          </button>
+          <button type="button" class="client-filter-chip" data-client-filter="deben">
+            Con saldo <b>{{ "{:,}".format(ns.n) }}</b>
+          </button>
+          <span class="client-filter-total" data-client-filter-total hidden>
+            Total por cobrar: <strong>L {{ "{:,.2f}".format(ns.total) }}</strong>
+          </span>
+        </div>
+
         <section class="client-cards-grid" id="client-cards-grid">
           {% if clientes %}
             {% for cliente in clientes %}
@@ -74,6 +91,7 @@
               <article
                 class="client-card"
                 data-href="/clientes/{{ cliente.id }}"
+                data-saldo="{{ '%.2f'|format((cliente.saldo_credito or 0) + (cliente.saldo_cobros_personales or 0)) }}"
                 data-search="{{ cliente.nombre or '' }} {{ cliente.ruc_dni or '' }} {{ cliente.telefono or '' }} {{ cliente.email or '' }} {{ cliente.direccion or '' }}"
               >
                 <div class="client-card-head">
@@ -205,25 +223,53 @@
       window.InvagroSearch
         ? window.InvagroSearch.matches(text, query)
         : text.toLowerCase().includes(query.trim().toLowerCase());
-    if (clientSearch) {
-      clientSearch.addEventListener("input", () => {
-        const query = clientSearch.value;
-        let visibles = 0;
-        clientCards.forEach((card) => {
-          const show = matchesClient(card.dataset.search || "", query);
-          card.style.display = show ? "" : "none";
-          if (show) visibles += 1;
-        });
-        if (!noResults && clientGrid) {
-          noResults = document.createElement("div");
-          noResults.className = "empty-state client-empty-state";
-          clientGrid.appendChild(noResults);
-        }
-        if (noResults) {
-          noResults.style.display = visibles ? "none" : "";
-          noResults.innerHTML = `<strong>Sin resultados</strong><span>No hay clientes que coincidan con "${query.replace(/[<>&"]/g, "")}".</span>`;
-        }
+    let clientFilter = "todos";
+    const filterChips = Array.from(document.querySelectorAll("[data-client-filter]"));
+    const filterTotal = document.querySelector("[data-client-filter-total]");
+    const originalOrder = clientCards.slice();
+    const saldoDe = (card) => parseFloat(card.dataset.saldo || "0") || 0;
+
+    const applyClientFilters = () => {
+      const query = clientSearch ? clientSearch.value : "";
+      const soloDeben = clientFilter === "deben";
+      let visibles = 0;
+      // Con el filtro "Con saldo", los que mas deben aparecen primero
+      const orden = soloDeben
+        ? originalOrder.slice().sort((a, b) => saldoDe(b) - saldoDe(a))
+        : originalOrder;
+      if (clientGrid) orden.forEach((card) => clientGrid.appendChild(card));
+      clientCards.forEach((card) => {
+        const show =
+          matchesClient(card.dataset.search || "", query) && (!soloDeben || saldoDe(card) > 0);
+        card.style.display = show ? "" : "none";
+        if (show) visibles += 1;
       });
+      if (filterTotal) filterTotal.hidden = !soloDeben;
+      if (!noResults && clientGrid) {
+        noResults = document.createElement("div");
+        noResults.className = "empty-state client-empty-state";
+        clientGrid.appendChild(noResults);
+      }
+      if (noResults) {
+        clientGrid.appendChild(noResults);
+        noResults.style.display = visibles ? "none" : "";
+        noResults.innerHTML = query.trim()
+          ? `<strong>Sin resultados</strong><span>No hay clientes que coincidan con "${query.replace(/[<>&"]/g, "")}".</span>`
+          : `<strong>Nadie debe</strong><span>Ningun cliente tiene saldo pendiente.</span>`;
+      }
+    };
+
+    filterChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        clientFilter = chip.dataset.clientFilter;
+        filterChips.forEach((c) => c.classList.toggle("is-active", c === chip));
+        applyClientFilters();
+      });
+    });
+    if (clientSearch) clientSearch.addEventListener("input", applyClientFilters);
+    if (new URLSearchParams(window.location.search).get("filtro") === "deben") {
+      const chip = filterChips.find((c) => c.dataset.clientFilter === "deben");
+      if (chip) chip.click();
     }
 
     document.querySelectorAll("form[data-confirm]").forEach((form) => {

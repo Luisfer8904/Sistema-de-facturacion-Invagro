@@ -9736,3 +9736,28 @@ body.role-admin .user-pill::before {
   font-size: 0.76rem;
   font-weight: 500;
 }
+
+/* Filtro de clientes: Todos / Con saldo */
+.client-filter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: -4px 0 14px;
+}
+.client-filter-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding: 6px 14px; border-radius: 999px;
+  border: 1px solid rgba(15, 76, 58, 0.18); background: #ffffff;
+  color: #31423f; font: inherit; font-weight: 700; font-size: 0.88rem; cursor: pointer;
+}
+.client-filter-chip b {
+  min-width: 22px; padding: 1px 7px; border-radius: 999px;
+  background: #eef3f1; color: #31423f; font-size: 0.78rem; text-align: center;
+}
+.client-filter-chip.is-active { background: #0f4c3a; border-color: #0f4c3a; color: #ffffff; }
+.client-filter-chip.is-active b { background: rgba(255, 255, 255, 0.2); color: #ffffff; }
+.client-filter-chip[data-client-filter="deben"]:not(.is-active) b { background: #fdecd8; color: #b45309; }
+.client-filter-total { color: #5b6b68; font-size: 0.86rem; font-weight: 600; }
+.client-filter-total strong { color: #b45309; }
+@media (max-width: 720px) {
+  .client-filter { margin: 0 0 10px; gap: 6px; }
+  .client-filter-total { flex-basis: 100%; }
+}
