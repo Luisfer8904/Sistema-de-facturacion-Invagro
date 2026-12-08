@@ -22,6 +22,13 @@
           {% endif %}
           {% if factura.pdf_filename %}
             <a class="secondary-button" href="{{ url_for('static', filename='invoices/' ~ factura.pdf_filename) }}" target="_blank">Ver PDF</a>
+            <button class="whatsapp-button" type="button" id="invoice-detail-whatsapp"
+                    data-share-pdf="{{ url_for('static', filename='invoices/' ~ factura.pdf_filename) }}"
+                    data-share-name="Factura {{ factura.numero_factura }}.pdf"
+                    data-share-phone="{{ cliente.telefono if cliente and cliente.telefono else '' }}"
+                    data-share-message="Hola{{ ' ' ~ cliente.nombre if cliente else '' }}, te envio tu factura No. {{ factura.numero_factura }} por L {{ '{:,.2f}'.format(total) }}. Gracias por tu compra.">
+              Enviar por WhatsApp
+            </button>
           {% endif %}
           <span class="user-pill">Sesión: {{ user }}</span>
         </div>
@@ -127,4 +134,24 @@
       </main>
     </div>
   </div>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const button = document.getElementById("invoice-detail-whatsapp");
+      if (!button) return;
+      const options = {
+        url: button.dataset.sharePdf,
+        filename: button.dataset.shareName,
+        message: button.dataset.shareMessage,
+        phone: button.dataset.sharePhone,
+      };
+      if (window.InvagroShare) window.InvagroShare.prepare(options.url, options.filename);
+      button.addEventListener("click", () => {
+        if (!window.InvagroShare) {
+          window.open(options.url, "_blank");
+          return;
+        }
+        window.InvagroShare.send(options);
+      });
+    });
+  </script>
 {% endblock %}

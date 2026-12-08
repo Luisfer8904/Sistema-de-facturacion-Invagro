@@ -63,7 +63,7 @@
             </div>
           </div>
           <script>
-            (function () {
+            document.addEventListener("DOMContentLoaded", function () {
               const receiptWhatsapp = document.getElementById("receipt-whatsapp");
               if (!receiptWhatsapp || !window.InvagroShare) return;
               const receiptUrl = receiptWhatsapp.dataset.pdfUrl;
@@ -77,7 +77,7 @@
                   message: "Hola, te envio el recibo de tu pago. Gracias.",
                 });
               });
-            })();
+            });
             const receiptModal = document.getElementById("receipt-modal");
             const receiptCloseButtons = receiptModal
               ? receiptModal.querySelectorAll("[data-receipt-close]")

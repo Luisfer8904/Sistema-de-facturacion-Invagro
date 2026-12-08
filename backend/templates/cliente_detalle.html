@@ -200,6 +200,7 @@
     </div>
   </div>
   <script>
+    document.addEventListener("DOMContentLoaded", () => {
     const shareButtons = document.querySelectorAll("[data-share-pdf]");
     shareButtons.forEach((button, index) => {
       const url = button.dataset.sharePdf;
@@ -221,6 +222,7 @@
           phone: {{ (cliente.telefono or '')|tojson }},
         });
       });
+    });
     });
   </script>
 {% endblock %}
