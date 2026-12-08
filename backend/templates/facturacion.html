@@ -296,6 +296,52 @@
       </div>
     </div>
   </div>
+
+  <div class="modal" id="charge-modal" aria-hidden="true">
+    <div class="modal-card charge-modal-card" role="dialog" aria-modal="true" aria-labelledby="charge-modal-title">
+      <div class="modal-header">
+        <div>
+          <h3 id="charge-modal-title">Cobro personal</h3>
+          <span id="charge-modal-client">Cliente: -</span>
+        </div>
+        <button class="modal-close" type="button" data-charge-close aria-label="Cerrar">×</button>
+      </div>
+      <div class="charge-modal-body" id="charge-modal-form">
+        <div class="charge-modal-items" id="charge-modal-items"></div>
+        <div class="charge-modal-total">
+          <span>Total a cobrar</span>
+          <strong id="charge-modal-total">L 0.00</strong>
+        </div>
+        <div class="charge-modal-fields">
+          <label>
+            <span>Vence (opcional)</span>
+            <input type="date" id="charge-modal-due" />
+          </label>
+          <div class="charge-modal-quick" role="group" aria-label="Plazo rapido">
+            <button type="button" data-charge-days="8">8 días</button>
+            <button type="button" data-charge-days="15">15 días</button>
+            <button type="button" data-charge-days="30">30 días</button>
+          </div>
+          <label class="charge-modal-note">
+            <span>Nota (opcional)</span>
+            <input type="text" id="charge-modal-note" maxlength="500" placeholder="Ej. paga el viernes" />
+          </label>
+        </div>
+        <p class="form-error" id="charge-modal-error" hidden></p>
+      </div>
+      <div class="charge-modal-done" id="charge-modal-done" hidden>
+        <div class="charge-modal-check" aria-hidden="true">✓</div>
+        <strong id="charge-modal-done-title">Cobro guardado</strong>
+        <span id="charge-modal-done-text"></span>
+      </div>
+      <div class="form-actions charge-modal-actions">
+        <button class="secondary-button" type="button" data-charge-close id="charge-modal-cancel">Cancelar</button>
+        <button class="primary-button" type="button" id="charge-modal-confirm">Guardar cobro</button>
+        <a class="secondary-button" id="charge-modal-order" href="#" target="_blank" rel="noopener" hidden>Orden PDF</a>
+        <a class="primary-button" id="charge-modal-view" href="#" hidden>Ver cobro</a>
+      </div>
+    </div>
+  </div>
   <script>
     const taxRate = 0.15;
     const productCards = Array.from(document.querySelectorAll(".pos-product"));
@@ -1180,60 +1226,173 @@
       });
     }
 
-    if (savePersonalChargeButton) {
-      savePersonalChargeButton.addEventListener("click", async () => {
-        const rows = invoiceTable.querySelectorAll(".invoice-row");
-        if (!rows.length) {
-          alert("Agrega productos antes de guardar el cobro personal.");
-          return;
-        }
-        resolveTypedClientSelection();
-        const selectedOption = clientSelect ? clientSelect.options[clientSelect.selectedIndex] : null;
-        const clienteId = selectedOption && selectedOption.value ? Number(selectedOption.value) : null;
-        const clienteNombre = clientManualInput ? clientManualInput.value.trim() : "";
-        const rtnValue = clientRtnInput ? clientRtnInput.value.trim() : "";
-        if (!clienteId && !clienteNombre) {
-          alert("Selecciona o escribe un cliente para crear el cobro personal.");
-          return;
-        }
-        const items = Array.from(rows).map((row) => ({
+    // ---- Cobro personal: confirmacion rapida en un panel ----
+    const chargeModal = document.getElementById("charge-modal");
+    const chargeModalClient = document.getElementById("charge-modal-client");
+    const chargeModalItems = document.getElementById("charge-modal-items");
+    const chargeModalTotal = document.getElementById("charge-modal-total");
+    const chargeModalDue = document.getElementById("charge-modal-due");
+    const chargeModalNote = document.getElementById("charge-modal-note");
+    const chargeModalError = document.getElementById("charge-modal-error");
+    const chargeModalForm = document.getElementById("charge-modal-form");
+    const chargeModalDone = document.getElementById("charge-modal-done");
+    const chargeModalDoneText = document.getElementById("charge-modal-done-text");
+    const chargeModalConfirm = document.getElementById("charge-modal-confirm");
+    const chargeModalCancel = document.getElementById("charge-modal-cancel");
+    const chargeModalOrder = document.getElementById("charge-modal-order");
+    const chargeModalView = document.getElementById("charge-modal-view");
+    let pendingCharge = null;
+    let chargeSaving = false;
+
+    const escapeChargeText = (value) =>
+      String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    const resetSaleAfterCharge = () => {
+      clearInvoiceRows();
+      if (clientSelect) {
+        clientSelect.value = "";
+        updateClientSelection();
+      }
+      if (clientManualInput) {
+        clientManualInput.value = "";
+      }
+      if (clientSearch) {
+        clientSearch.value = "";
+      }
+      if (clientRtnInput) {
+        clientRtnInput.value = "";
+      }
+      clearPedidoContext();
+    };
+
+    const closeChargeModal = () => {
+      if (chargeSaving || !chargeModal) return;
+      chargeModal.classList.remove("open");
+      chargeModal.setAttribute("aria-hidden", "true");
+      pendingCharge = null;
+    };
+
+    const showChargeError = (message) => {
+      chargeModalError.textContent = message;
+      chargeModalError.hidden = !message;
+    };
+
+    const openChargeModal = () => {
+      const rows = invoiceTable.querySelectorAll(".invoice-row");
+      if (!rows.length) {
+        alert("Agrega productos antes de guardar el cobro personal.");
+        return;
+      }
+      resolveTypedClientSelection();
+      const selectedOption = clientSelect ? clientSelect.options[clientSelect.selectedIndex] : null;
+      const clienteId = selectedOption && selectedOption.value ? Number(selectedOption.value) : null;
+      const clienteNombre = clientManualInput ? clientManualInput.value.trim() : "";
+      const displayName = clienteId ? selectedOption.textContent.trim() : clienteNombre;
+      if (!clienteId && !clienteNombre) {
+        alert("Selecciona o escribe un cliente para crear el cobro personal.");
+        if (clientSearch) clientSearch.focus();
+        return;
+      }
+      pendingCharge = {
+        cliente_id: clienteId,
+        cliente_nombre: clienteNombre,
+        rtn: clientRtnInput ? clientRtnInput.value.trim() : "",
+        items: Array.from(rows).map((row) => ({
           producto_id: Number(row.dataset.id),
           cantidad: Number(row.querySelector(".qty-input").value || 0),
           descuento: Number(row.querySelector(".discount-input").value || 0),
-        }));
+        })),
+      };
 
-        try {
-          const response = await fetch("/cobros-personales/desde-facturacion", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              cliente_id: clienteId,
-              cliente_nombre: clienteNombre,
-              rtn: rtnValue,
-              items,
-            }),
-          });
-          const result = await response.json();
-          if (!response.ok) {
-            alert(result.error || "No se pudo guardar el cobro personal.");
-            return;
-          }
-          alert(`Cobro personal guardado: ${result.numero_cobro}`);
-          clearInvoiceRows();
-          if (clientSelect) {
-            clientSelect.value = "";
-            updateClientSelection();
-          }
-          if (clientManualInput) {
-            clientManualInput.value = "";
-          }
-          if (clientRtnInput) {
-            clientRtnInput.value = "";
-          }
-          clearPedidoContext();
-        } catch (error) {
-          alert("No se pudo guardar el cobro personal.");
+      chargeModalClient.textContent = `Cliente: ${displayName}`;
+      chargeModalItems.innerHTML = Array.from(rows)
+        .map((row) => {
+          const name = row.querySelector(".invoice-product-name")?.textContent || "";
+          const qty = row.querySelector(".qty-input").value || 0;
+          const lineTotal = row.querySelector(".line-total-amount")?.textContent || "";
+          return `<div><span><b>${escapeChargeText(qty)}×</b> ${escapeChargeText(name)}</span><strong>${escapeChargeText(lineTotal)}</strong></div>`;
+        })
+        .join("");
+      chargeModalTotal.textContent = totalEl.textContent;
+      chargeModalDue.value = "";
+      chargeModalNote.value = "";
+      showChargeError("");
+      chargeModalForm.hidden = false;
+      chargeModalDone.hidden = true;
+      chargeModalConfirm.hidden = false;
+      chargeModalConfirm.disabled = false;
+      chargeModalConfirm.textContent = "Guardar cobro";
+      chargeModalCancel.textContent = "Cancelar";
+      chargeModalOrder.hidden = true;
+      chargeModalView.hidden = true;
+      chargeModal.classList.add("open");
+      chargeModal.setAttribute("aria-hidden", "false");
+      chargeModalConfirm.focus();
+    };
+
+    const saveCharge = async () => {
+      if (!pendingCharge || chargeSaving) return;
+      chargeSaving = true;
+      chargeModalConfirm.disabled = true;
+      chargeModalConfirm.textContent = "Guardando...";
+      showChargeError("");
+      try {
+        const response = await fetch("/cobros-personales/desde-facturacion", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...pendingCharge,
+            fecha_vencimiento: chargeModalDue.value || "",
+            observaciones: chargeModalNote.value.trim(),
+          }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          showChargeError(result.error || "No se pudo guardar el cobro personal.");
+          chargeModalConfirm.disabled = false;
+          chargeModalConfirm.textContent = "Guardar cobro";
+          return;
         }
+        pendingCharge = null;
+        resetSaleAfterCharge();
+        chargeModalForm.hidden = true;
+        chargeModalDone.hidden = false;
+        chargeModalDoneText.textContent = `${result.numero_cobro} · ${result.nombre || ""} · L ${Number(result.total || 0).toFixed(2)}`;
+        chargeModalConfirm.hidden = true;
+        chargeModalCancel.textContent = "Nueva venta";
+        if (result.orden_url) {
+          chargeModalOrder.href = result.orden_url;
+          chargeModalOrder.hidden = false;
+        }
+        if (result.detalle_url) {
+          chargeModalView.href = result.detalle_url;
+          chargeModalView.hidden = false;
+        }
+      } catch (error) {
+        showChargeError("No se pudo guardar el cobro personal. Revisa la conexión e intenta de nuevo.");
+        chargeModalConfirm.disabled = false;
+        chargeModalConfirm.textContent = "Guardar cobro";
+      } finally {
+        chargeSaving = false;
+      }
+    };
+
+    if (savePersonalChargeButton && chargeModal) {
+      savePersonalChargeButton.addEventListener("click", openChargeModal);
+      chargeModalConfirm.addEventListener("click", saveCharge);
+      chargeModal.querySelectorAll("[data-charge-close]").forEach((btn) => btn.addEventListener("click", closeChargeModal));
+      chargeModal.addEventListener("click", (event) => {
+        if (event.target === chargeModal) closeChargeModal();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && chargeModal.classList.contains("open")) closeChargeModal();
+      });
+      chargeModal.querySelectorAll("[data-charge-days]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const due = new Date();
+          due.setDate(due.getDate() + Number(btn.dataset.chargeDays));
+          chargeModalDue.value = toDateInputValue(due);
+        });
       });
     }
 

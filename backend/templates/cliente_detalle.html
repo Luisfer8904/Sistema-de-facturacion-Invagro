@@ -130,8 +130,8 @@
             </div>
             <div class="cd-list">
               {% for c in cobros_pendientes %}
-                <a class="cd-item cd-item-link" href="/cobros-personales">
-                  <div class="cd-item-main">
+                <article class="cd-item">
+                  <a class="cd-item-main cd-item-link" href="/cobros-personales/{{ c.id }}/detalle">
                     <div>
                       <strong>{{ c.numero }}</strong>
                       <small>{{ c.concepto }}</small>
@@ -143,8 +143,18 @@
                       <b>L {{ "{:,.2f}".format(c.saldo) }}</b>
                       <small>de L {{ "{:,.2f}".format(c.total) }}</small>
                     </div>
+                  </a>
+                  <div class="cd-item-actions">
+                    <a class="secondary-button" href="/cobros-personales/{{ c.id }}/orden" target="_blank" rel="noopener">Ver PDF</a>
+                    <button class="whatsapp-button" type="button"
+                            data-share-pdf="/cobros-personales/{{ c.id }}/orden"
+                            data-share-lazy="1"
+                            data-share-name="Cobro {{ c.numero }}.pdf"
+                            data-share-message="Hola {{ cliente.nombre }}, te comparto el cobro {{ c.numero }} con saldo pendiente de L {{ '{:,.2f}'.format(c.saldo) }}.">
+                      Enviar
+                    </button>
                   </div>
-                </a>
+                </article>
               {% endfor %}
             </div>
           </section>
@@ -207,7 +217,8 @@
       const name = button.dataset.shareName;
       if (window.InvagroShare) {
         // Prepara de una vez los primeros PDFs; el resto al tocarlos.
-        if (index < 6) window.InvagroShare.prepare(url, name);
+        // Los PDFs de cobros se generan al pedirlos: esos se preparan al tocarlos.
+        if (index < 6 && !button.dataset.shareLazy) window.InvagroShare.prepare(url, name);
         else button.addEventListener("pointerdown", () => window.InvagroShare.prepare(url, name), { once: true });
       }
       button.addEventListener("click", () => {

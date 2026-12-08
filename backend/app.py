@@ -2139,6 +2139,12 @@ def create_app():
         story.append(Paragraph(f"<b>Total:</b> L {float(cobro.total or 0):,.2f}", styles["Normal"]))
         story.append(Spacer(1, 6))
         story.append(Paragraph(f"<b>Total en letras:</b> {total_en_letras}", styles["Normal"]))
+        saldo_cobro = cobro.saldo if cobro.saldo is not None else (cobro.total or 0)
+        if Decimal(str(saldo_cobro)) < Decimal(str(cobro.total or 0)):
+            abonado = Decimal(str(cobro.total or 0)) - Decimal(str(saldo_cobro))
+            story.append(Spacer(1, 6))
+            story.append(Paragraph(f"<b>Abonado:</b> L {float(abonado):,.2f}", styles["Normal"]))
+            story.append(Paragraph(f"<b>Saldo pendiente:</b> L {float(saldo_cobro):,.2f}", styles["Normal"]))
         story.append(Spacer(1, 10))
 
         if cobro.observaciones:
@@ -6384,6 +6390,14 @@ def create_app():
         cliente_nombre = (data.get("cliente_nombre") or "").strip()
         rtn = (data.get("rtn") or "").strip() or None
         items = data.get("items") or []
+        observaciones = (data.get("observaciones") or "").strip()[:500]
+        fecha_vencimiento = None
+        fecha_vencimiento_raw = (data.get("fecha_vencimiento") or "").strip()
+        if fecha_vencimiento_raw:
+            try:
+                fecha_vencimiento = datetime.strptime(fecha_vencimiento_raw, "%Y-%m-%d").date()
+            except ValueError:
+                return jsonify({"error": "La fecha de vencimiento no es valida."}), 400
 
         if not cliente_id and not cliente_nombre:
             return jsonify({"error": "Selecciona o escribe un cliente para crear el cobro personal."}), 400
@@ -6464,9 +6478,10 @@ def create_app():
                 concepto=concepto[:160],
                 telefono=cliente.telefono or None,
                 fecha=datetime.utcnow(),
+                fecha_vencimiento=fecha_vencimiento,
                 total=total,
                 saldo=total,
-                observaciones="Generado desde facturacion como cobro personal.",
+                observaciones=observaciones or None,
                 usuario_id=usuario.id if usuario else None,
                 estado="pendiente",
             )
@@ -6494,7 +6509,11 @@ def create_app():
             {
                 "cobro_id": cobro.id,
                 "numero_cobro": cobro.numero_cobro,
+                "nombre": cobro.nombre,
+                "telefono": cobro.telefono or "",
                 "total": float(total),
+                "detalle_url": url_for("cobro_personal_detalle", cobro_id=cobro.id),
+                "orden_url": url_for("imprimir_orden_cobro_personal", cobro_id=cobro.id),
             }
         )
 
@@ -7973,162 +7992,8 @@ def create_app():
             return redirect(url_for("login"))
 
         if request.method == "POST":
-            detail_descriptions = request.form.getlist("detalle_descripcion")
-            detail_quantities = request.form.getlist("detalle_cantidad")
-            detail_unit_prices = request.form.getlist("detalle_precio_unitario")
-            detail_items = []
-            detail_count = max(
-                len(detail_descriptions),
-                len(detail_quantities),
-                len(detail_unit_prices),
-                1,
-            )
-            for index in range(detail_count):
-                detail_items.append(
-                    {
-                        "descripcion": (
-                            detail_descriptions[index] if index < len(detail_descriptions) else ""
-                        ).strip(),
-                        "cantidad": (
-                            detail_quantities[index] if index < len(detail_quantities) else ""
-                        ).strip()
-                        or "1",
-                        "precio_unitario": (
-                            detail_unit_prices[index] if index < len(detail_unit_prices) else ""
-                        ).strip(),
-                    }
-                )
-
-            form_values = {
-                "cliente_id": (request.form.get("cliente_id") or "").strip(),
-                "nombre": (request.form.get("nombre") or "").strip(),
-                "concepto": (request.form.get("concepto") or "").strip(),
-                "telefono": (request.form.get("telefono") or "").strip(),
-                "fecha_vencimiento": (request.form.get("fecha_vencimiento") or "").strip(),
-                "total": (request.form.get("total") or "").strip(),
-                "observaciones": (request.form.get("observaciones") or "").strip(),
-                "detalle_items": detail_items,
-            }
-            try:
-                raw_items, parsed_items, total = parse_personal_charge_items(request.form)
-                form_values["detalle_items"] = raw_items
-                form_values["total"] = f"{total:.2f}"
-            except ValueError as exc:
-                return render_template(
-                    "cobros_personales.html",
-                    user=session["user"],
-                    **build_personal_charges_context(
-                        form_values=form_values,
-                        error=str(exc),
-                    ),
-                )
-
-            selected_cliente = None
-            cliente_id = None
-            if form_values["cliente_id"]:
-                try:
-                    cliente_id = int(form_values["cliente_id"])
-                except ValueError:
-                    return render_template(
-                        "cobros_personales.html",
-                        user=session["user"],
-                        **build_personal_charges_context(
-                            form_values=form_values,
-                            error="Selecciona un cliente valido.",
-                        ),
-                    )
-                selected_cliente = Cliente.query.get(cliente_id)
-                if not selected_cliente:
-                    return render_template(
-                        "cobros_personales.html",
-                        user=session["user"],
-                        **build_personal_charges_context(
-                            form_values=form_values,
-                            error="No se encontro el cliente seleccionado.",
-                        ),
-                    )
-                form_values["nombre"] = selected_cliente.nombre
-                if selected_cliente.telefono:
-                    form_values["telefono"] = selected_cliente.telefono
-
-            if not form_values["nombre"] or not form_values["total"]:
-                return render_template(
-                    "cobros_personales.html",
-                    user=session["user"],
-                    **build_personal_charges_context(
-                        form_values=form_values,
-                        error="Completa el nombre y al menos una linea del cobro.",
-                    ),
-                )
-
-            if total <= 0:
-                return render_template(
-                    "cobros_personales.html",
-                    user=session["user"],
-                    **build_personal_charges_context(
-                        form_values=form_values,
-                        error="El monto total del cobro debe ser mayor a cero.",
-                    ),
-                )
-
-            fecha_vencimiento = None
-            if form_values["fecha_vencimiento"]:
-                try:
-                    fecha_vencimiento = datetime.strptime(
-                        form_values["fecha_vencimiento"], "%Y-%m-%d"
-                    ).date()
-                except ValueError:
-                    return render_template(
-                        "cobros_personales.html",
-                        user=session["user"],
-                        **build_personal_charges_context(
-                            form_values=form_values,
-                            error="La fecha de vencimiento no es valida.",
-                        ),
-                    )
-
-            try:
-                usuario = User.query.filter_by(username=session["user"]).first()
-                concepto_resumen = form_values["concepto"] or parsed_items[0]["descripcion"]
-                cobro = CobroPersonal(
-                    numero_cobro=generate_personal_charge_number(),
-                    cliente_id=cliente_id,
-                    nombre=form_values["nombre"],
-                    concepto=concepto_resumen,
-                    telefono=form_values["telefono"] or None,
-                    fecha=datetime.utcnow(),
-                    fecha_vencimiento=fecha_vencimiento,
-                    total=total,
-                    saldo=total,
-                    observaciones=form_values["observaciones"] or None,
-                    usuario_id=usuario.id if usuario else None,
-                    estado="pendiente",
-                )
-                db.session.add(cobro)
-                db.session.flush()
-                for item in parsed_items:
-                    db.session.add(
-                        CobroPersonalDetalle(
-                            cobro_id=cobro.id,
-                            descripcion=item["descripcion"],
-                            cantidad=item["cantidad"],
-                            precio_unitario=item["precio_unitario"],
-                            subtotal=item["subtotal"],
-                        )
-                    )
-                db.session.commit()
-            except SQLAlchemyError:
-                db.session.rollback()
-                return render_template(
-                    "cobros_personales.html",
-                    user=session["user"],
-                    **build_personal_charges_context(
-                        form_values=form_values,
-                        error="No se pudo guardar el cobro personal.",
-                    ),
-                )
-
-            return redirect(url_for("cobros_personales", status="created"))
+            # Los cobros personales solo se crean desde Nueva factura.
+            return redirect(url_for("facturacion"))
 
         return render_template(
             "cobros_personales.html",

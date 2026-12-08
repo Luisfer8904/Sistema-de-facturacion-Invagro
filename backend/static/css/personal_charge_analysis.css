@@ -98,3 +98,9 @@
   .personal-charge-filters .primary-button{grid-column:1/-1;min-height:44px}
   .personal-charge-section{margin-top:16px}
 }
+
+/* Boton "Nuevo cobro": los cobros se crean desde Nueva factura */
+.personal-charge-new{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:92px;border-radius:15px;background:#126348;color:#fff;font-weight:800;text-decoration:none;text-align:center}
+.personal-charge-new small{font-size:12px;font-weight:600;opacity:.8}
+.personal-charge-new:hover{background:#0f5540}
+@media(max-width:720px){.personal-charge-new{grid-column:1/-1;min-height:52px;border-radius:12px;font-size:15px;flex-direction:row;gap:8px}}
