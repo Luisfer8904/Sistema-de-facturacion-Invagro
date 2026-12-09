@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Ventas por periodo | Invagro{% endblock %}
+{% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/reportes.css?v=20261209-ventas" />{% endblock %}
+{% macro money(v) %}L {{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+{% block content %}
+<div class="dashboard-container"><div class="main-content">
+  <div class="topbar"><div class="topbar-left"><h2>Ventas por periodo</h2></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
+  <main class="content-area sp-page">
+    <a class="sp-back" href="{{ url_for('reportes') }}">← Reportes</a>
+
+    <form class="sp-filters" method="get" action="{{ url_for('reportes_ventas_periodo') }}" id="sp-form">
+      <label><span>Desde</span><input type="date" name="desde" value="{{ desde }}" required></label>
+      <label><span>Hasta</span><input type="date" name="hasta" value="{{ hasta }}" required></label>
+      <label class="sp-span-2"><span>Cliente</span>
+        <select name="cliente" id="sp-cliente">
+          <option value="">Todos los clientes</option>
+          {% for c in clientes %}<option value="{{ c.id }}"{% if cliente and cliente.id == c.id %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="sp-span-2 sp-submit" type="submit">Ver reporte</button>
+      <div class="sp-presets sp-span-2">
+        {% for nombre, d, h in presets %}
+          <a href="{{ url_for('reportes_ventas_periodo', desde=d, hasta=h, cliente=cliente.id if cliente else None) }}" class="{{ 'is-active' if d == desde and h == hasta }}">{{ nombre }}</a>
+        {% endfor %}
+      </div>
+    </form>
+
+    {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+
+    {% if totales %}
+    <p class="sp-scope">
+      {{ start_date.strftime('%d/%m/%Y') }} – {{ end_date.strftime('%d/%m/%Y') }} ·
+      {% if cliente %}<strong>{{ cliente.nombre }}</strong>{% else %}Todos los clientes{% endif %}
+    </p>
+
+    <section class="sp-kpis">
+      <div class="sp-kpi-main">
+        <span>Total vendido</span>
+        <strong>{{ money(totales.total) }}</strong>
+        <small>{{ totales.facturas }} factura{{ 's' if totales.facturas != 1 }}{% if not cliente %} · {{ totales.clientes }} cliente{{ 's' if totales.clientes != 1 }}{% endif %}</small>
+      </div>
+      <div><span>Unidades vendidas</span><strong>{{ "{:,}".format(totales.unidades) }}</strong><small>{{ totales.productos }} producto{{ 's' if totales.productos != 1 }}</small></div>
+      <div><span>Cobrado</span><strong>{{ money(totales.abonado) }}</strong><small>Promedio {{ money(totales.ticket_promedio) }}</small></div>
+      <div class="{{ 'sp-kpi-warn' if totales.saldo > 0 }}"><span>Saldo pendiente</span><strong>{{ money(totales.saldo) }}</strong><small>Por cobrar del periodo</small></div>
+    </section>
+
+    <div class="sp-actions">
+      <button type="button" class="primary-button" id="sp-pdf">Generar PDF</button>
+      <button type="button" class="whatsapp-button" id="sp-whatsapp">WhatsApp</button>
+    </div>
+
+    <div class="sp-tabs" role="tablist">
+      <button type="button" role="tab" class="is-active" data-tab="productos">Productos <small>{{ productos|length }}</small></button>
+      <button type="button" role="tab" data-tab="facturas">Facturas <small>{{ facturas|length }}</small></button>
+    </div>
+
+    <section class="sp-panel" data-panel="productos">
+      {% if productos %}
+        <input type="search" class="sp-search" id="sp-product-search" placeholder="Buscar producto..." autocomplete="off">
+        <div class="sp-list">
+          {% for p in productos %}
+          <div class="sp-row" data-search="{{ p.nombre }} {{ p.codigo }}">
+            <div class="sp-row-main">
+              <strong>{{ p.nombre }}</strong>
+              <small>{{ p.codigo or '-' }} · {{ p.facturas }} factura{{ 's' if p.facturas != 1 }} · prom. {{ money(p.precio_promedio) }}</small>
+              <div class="sp-bar" aria-hidden="true"><i style="width: {{ '%.1f'|format(p.porcentaje) }}%"></i></div>
+            </div>
+            <div class="sp-row-nums">
+              <strong>{{ money(p.total) }}</strong>
+              <small><b>{{ "{:,}".format(p.cantidad) }}</b> und · {{ '%.1f'|format(p.porcentaje) }}%</small>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="sp-total-line">
+          <span>Total en productos <small>(sin ISV)</small></span>
+          <span><b>{{ "{:,}".format(totales.unidades) }} und</b> · {{ money(totales.monto_productos) }}</span>
+        </div>
+        {% if totales.isv %}<p class="sp-note">El total vendido incluye {{ money(totales.isv) }} de ISV.</p>{% endif %}
+      {% else %}
+        <p class="sp-empty">No hay productos vendidos en este periodo.</p>
+      {% endif %}
+    </section>
+
+    <section class="sp-panel" data-panel="facturas" hidden>
+      {% if facturas %}
+        <div class="sp-list">
+          {% for f in facturas %}
+          <a class="sp-row sp-row-link" href="/facturas/{{ f.id }}/detalle">
+            <div class="sp-row-main">
+              <strong>{{ f.numero_factura }}</strong>
+              <small>{{ f.fecha }} · {{ f.cliente }}</small>
+            </div>
+            <div class="sp-row-nums">
+              <strong>{{ money(f.total) }}</strong>
+              {% if f.saldo > 0 %}<small class="sp-due">Debe {{ money(f.saldo) }}</small>{% else %}<small class="sp-ok">{{ f.estado|capitalize }}</small>{% endif %}
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+        <div class="sp-total-line">
+          <span>Total facturado</span>
+          <span>{{ money(totales.total) }}</span>
+        </div>
+      {% else %}
+        <p class="sp-empty">No hay facturas en este periodo.</p>
+      {% endif %}
+    </section>
+    <p class="sp-note">No incluye facturas anuladas ni préstamos personales.</p>
+    {% endif %}
+  </main>
+</div></div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("sp-form");
+    const clienteSelect = document.getElementById("sp-cliente");
+    if (clienteSelect) clienteSelect.addEventListener("change", () => form.submit());
+
+    document.querySelectorAll(".sp-tabs [data-tab]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".sp-tabs [data-tab]").forEach((t) => t.classList.toggle("is-active", t === tab));
+        document.querySelectorAll(".sp-panel").forEach((panel) => {
+          panel.hidden = panel.dataset.panel !== tab.dataset.tab;
+        });
+      });
+    });
+
+    const search = document.getElementById("sp-product-search");
+    if (search) {
+      search.addEventListener("input", () => {
+        const q = search.value;
+        document.querySelectorAll('[data-panel="productos"] .sp-row').forEach((row) => {
+          const text = row.dataset.search || "";
+          row.hidden = window.InvagroSearch ? !window.InvagroSearch.matches(text, q) : !text.toLowerCase().includes(q.toLowerCase());
+        });
+      });
+    }
+
+    const filtro = {
+      start_date: {{ desde|tojson }},
+      end_date: {{ hasta|tojson }},
+      cliente_id: {{ (cliente.id if cliente else "")|tojson }},
+    };
+    const clienteNombre = {{ (cliente.nombre if cliente else "")|tojson }};
+    const clienteTelefono = {{ ((cliente.telefono or "") if cliente else "")|tojson }};
+    const fileName = "Ventas por periodo.pdf";
+    let pdfUrl = "";
+
+    const pdfButton = document.getElementById("sp-pdf");
+    const waButton = document.getElementById("sp-whatsapp");
+    if (pdfButton) {
+      pdfButton.addEventListener("click", async () => {
+        pdfButton.disabled = true;
+        try {
+          const response = await fetch("/reportes/ventas-periodo/pdf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(filtro),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || "No se pudo generar el PDF.");
+          pdfUrl = result.pdf_url || "";
+          if (window.InvagroShare && pdfUrl) window.InvagroShare.prepare(pdfUrl, fileName);
+          if (pdfUrl) window.open(pdfUrl, "_blank");
+        } catch (error) {
+          alert(error.message || "No se pudo generar el PDF.");
+        } finally {
+          pdfButton.disabled = false;
+        }
+      });
+    }
+    if (waButton) {
+      waButton.addEventListener("click", () => {
+        if (!pdfUrl) {
+          alert("Primero genera el PDF para poder enviarlo.");
+          return;
+        }
+        const message = clienteNombre
+          ? `Hola ${clienteNombre}. Te envío el detalle de tus compras.`
+          : "Hola, te envío el reporte de ventas por periodo.";
+        window.InvagroShare.send({ url: pdfUrl, filename: fileName, message, phone: clienteTelefono });
+      });
+    }
+  });
+</script>
+{% endblock %}
