@@ -6728,6 +6728,40 @@ def create_app():
         except (TypeError, ValueError):
             raise ValueError("Cliente invalido.")
 
+    def query_productos_por_cliente(cliente_id, start_date, end_exclusive):
+        rows = (
+            db.session.query(
+                Producto.codigo,
+                Producto.nombre,
+                func.sum(DetalleFacturaContado.cantidad).label("cantidad"),
+                func.sum(DetalleFacturaContado.subtotal).label("total"),
+            )
+            .join(
+                DetalleFacturaContado,
+                DetalleFacturaContado.producto_id == Producto.id,
+            )
+            .join(
+                FacturaContado,
+                FacturaContado.id == DetalleFacturaContado.factura_id,
+            )
+            .filter(FacturaContado.estado != "anulada")
+            .filter(FacturaContado.cliente_id == cliente_id)
+            .filter(FacturaContado.fecha >= start_date)
+            .filter(FacturaContado.fecha < end_exclusive)
+            .group_by(Producto.codigo, Producto.nombre)
+            .order_by(func.sum(DetalleFacturaContado.cantidad).desc())
+            .all()
+        )
+        return [
+            {
+                "codigo": row.codigo,
+                "nombre": row.nombre,
+                "cantidad": int(row.cantidad or 0),
+                "total": float(row.total or 0),
+            }
+            for row in rows
+        ]
+
     def query_ventas_periodo(start_date, end_exclusive, cliente_id=None):
         """Ventas de un periodo (opcionalmente de un cliente): facturas,
         productos vendidos agrupados y totales. Excluye facturas anuladas."""
