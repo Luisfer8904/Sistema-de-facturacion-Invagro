@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="/static/css/styles.css?v=20261208-cobros2" />
     <link rel="stylesheet" href="/static/css/invoice_analysis.css?v=20260813" />
     <link rel="stylesheet" href="/static/css/personal_charge_analysis.css?v=20261208-cobros" />
+    {% block extra_head %}{% endblock %}
   </head>
   {% set body_class_value = self.body_class() %}
   {% set body_classes = body_class_value.split() %}

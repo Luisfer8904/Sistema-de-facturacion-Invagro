@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Préstamo · {{ p.nombre }} | Invagro{% endblock %}
+{% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261209-prestamos" />{% endblock %}
+{% macro money(v) %}L {{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+{% block content %}
+{% set tel_digits = (p.telefono or '')|replace(' ', '')|replace('-', '')|replace('+', '') %}
+<div class="dashboard-container"><div class="main-content">
+  <div class="topbar"><div class="topbar-left invoice-detail-topbar-title"><a class="invoice-back-link" href="{{ url_for('prestamos_personales') }}">←</a><div><span>Préstamo personal</span><h2>{{ p.nombre }}</h2></div></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
+  <main class="content-area loan-page">
+    {% if mensaje %}<div class="{{ 'form-error' if mensaje[1] else 'form-success' }}">{{ mensaje[0] }}</div>{% endif %}
+
+    <section class="loan-hero{% if p.dias_vencido %} is-late{% elif p.pagado %} is-paid{% endif %}">
+      <div class="loan-hero-top">
+        <div><span>{% if p.pagado %}Préstamo pagado{% else %}Saldo pendiente{% endif %}</span><strong>{{ money(p.saldo) }}</strong></div>
+        {% if p.pagado %}<span class="loan-tag paid">Pagado</span>{% elif p.dias_vencido %}<span class="loan-tag late">Vencido {{ p.dias_vencido }} d</span>{% endif %}
+      </div>
+      <div class="loan-progress"><i style="width: {{ '%.1f'|format(p.porcentaje) }}%"></i></div>
+      <div class="loan-hero-stats">
+        <div><span>Prestado</span><strong>{{ money(p.monto) }}</strong></div>
+        <div><span>Abonado</span><strong>{{ money(p.abonado) }}</strong></div>
+        <div><span>Fecha</span><strong>{{ p.fecha.strftime('%d/%m/%Y') }}</strong></div>
+        <div><span>Límite</span><strong>{{ p.fecha_limite.strftime('%d/%m/%Y') if p.fecha_limite else '—' }}</strong></div>
+      </div>
+      {% if p.nota %}<p class="loan-hero-note">{{ p.nota }}</p>{% endif %}
+      {% if p.telefono %}
+        <div class="loan-contact">
+          <a class="secondary-button" href="tel:{{ p.telefono|replace(' ', '') }}">📞 Llamar</a>
+          {% if tel_digits %}<a class="secondary-button" href="https://wa.me/{{ tel_digits if tel_digits|length > 8 else '504' ~ tel_digits }}" target="_blank" rel="noopener">💬 WhatsApp</a>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+
+    {% if not p.pagado %}
+      <section class="loan-card-panel">
+        <h3>Registrar abono</h3>
+        <form method="post" action="{{ url_for('registrar_abono_prestamo', prestamo_id=p.id) }}" class="loan-form">
+          <label><span>Monto (L)</span><input id="loan-payment-amount" name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" max="{{ '%.2f'|format(p.saldo) }}" required placeholder="0.00"></label>
+          <label><span>Fecha</span><input name="fecha" type="date" value="{{ hoy.isoformat() }}" required></label>
+          <label class="loan-span-2"><span>Nota</span><input name="nota" maxlength="255" placeholder="Opcional: efectivo, transferencia…"></label>
+          <button class="secondary-button" type="button" data-fill="{{ '%.2f'|format(p.saldo) }}">Pagó todo</button>
+          <button class="primary-button" type="submit">Guardar abono</button>
+        </form>
+      </section>
+    {% endif %}
+
+    <section class="loan-card-panel">
+      <h3>Abonos <small>{{ abonos|length }}</small></h3>
+      {% for a in abonos %}
+        <div class="loan-payment-row">
+          <div><strong>{{ money(a.monto) }}</strong><small>{{ a.fecha.strftime('%d/%m/%Y') }}{% if a.nota %} · {{ a.nota }}{% endif %}</small></div>
+          <form method="post" action="{{ url_for('eliminar_abono_prestamo', prestamo_id=p.id, abono_id=a.id) }}" onsubmit="return confirm('¿Eliminar este abono de {{ money(a.monto) }}?');"><button class="loan-icon-button" type="submit" title="Eliminar abono" aria-label="Eliminar abono">✕</button></form>
+        </div>
+      {% else %}
+        <p class="loan-empty">Todavía no hay abonos.</p>
+      {% endfor %}
+    </section>
+
+    <details class="loan-card-panel loan-edit">
+      <summary><h3>Editar préstamo</h3></summary>
+      <form method="post" action="{{ url_for('editar_prestamo', prestamo_id=p.id) }}" class="loan-form">
+        <label class="loan-span-2"><span>Nombre</span><input name="nombre" maxlength="120" required value="{{ p.nombre }}"></label>
+        <label><span>Monto (L)</span><input name="monto" type="number" inputmode="decimal" step="0.01" min="{{ '%.2f'|format(p.abonado) if p.abonado > 0 else '0.01' }}" required value="{{ '%.2f'|format(p.monto) }}"></label>
+        <label><span>Teléfono</span><input name="telefono" type="tel" maxlength="30" value="{{ p.telefono or '' }}"></label>
+        <label><span>Fecha del préstamo</span><input name="fecha" type="date" required value="{{ p.fecha.isoformat() }}"></label>
+        <label><span>Fecha límite</span><input name="fecha_limite" type="date" value="{{ p.fecha_limite.isoformat() if p.fecha_limite else '' }}"></label>
+        <label class="loan-span-2"><span>Nota</span><input name="nota" maxlength="500" value="{{ p.nota or '' }}"></label>
+        <button class="primary-button loan-span-2" type="submit">Guardar cambios</button>
+      </form>
+      <form method="post" action="{{ url_for('eliminar_prestamo', prestamo_id=p.id) }}" class="loan-delete" onsubmit="return confirm('¿Eliminar este préstamo y todos sus abonos? No se puede deshacer.');">
+        <button type="submit">Eliminar préstamo</button>
+      </form>
+    </details>
+  </main>
+</div></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const btn = document.querySelector("[data-fill]");
+  const input = document.getElementById("loan-payment-amount");
+  if (btn && input) btn.addEventListener("click", () => { input.value = btn.dataset.fill; input.focus(); });
+});
+</script>
+{% endblock %}

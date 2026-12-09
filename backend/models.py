@@ -507,6 +507,36 @@ class AbonoCobroPersonal(db.Model):
     fecha = db.Column(db.DateTime)
 
 
+class PrestamoPersonal(db.Model):
+    """Préstamo personal: control privado, no es venta ni ingreso."""
+    __tablename__ = "inva-prestamos_personales"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"))
+    nombre = db.Column(db.String(120), nullable=False)
+    telefono = db.Column(db.String(30))
+    monto = db.Column(db.Numeric(12, 2), nullable=False)
+    fecha = db.Column(db.Date, nullable=False)
+    fecha_limite = db.Column(db.Date)
+    nota = db.Column(db.Text)
+    creado = db.Column(db.DateTime)
+
+
+class AbonoPrestamoPersonal(db.Model):
+    __tablename__ = "inva-abonos_prestamos_personales"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    prestamo_id = db.Column(
+        db.Integer, db.ForeignKey("inva-prestamos_personales.id"), nullable=False
+    )
+    monto = db.Column(db.Numeric(12, 2), nullable=False)
+    fecha = db.Column(db.Date, nullable=False)
+    nota = db.Column(db.String(255))
+    creado = db.Column(db.DateTime)
+
+
 class FacturaCredito(db.Model):
     __tablename__ = "inva-facturas_credito"
     __table_args__ = {"extend_existing": True}

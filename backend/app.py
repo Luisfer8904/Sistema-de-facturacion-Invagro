@@ -48,6 +48,7 @@ from reportlab.platypus import (
 from models import (
     AbonoCobroPersonal,
     AbonoFactura,
+    AbonoPrestamoPersonal,
     AjustesNegocio,
     AvesGranjaCliente,
     AvesLoteActividad,
@@ -80,6 +81,7 @@ from models import (
     GanaderiaVeterinario,
     GanaderiaVeterinarioFinca,
     Pedido,
+    PrestamoPersonal,
     Producto,
     User,
     db,
@@ -8283,6 +8285,287 @@ def create_app():
         cleanup_old_pdfs(app.config["INVOICE_PDF_FOLDER"], prefix="orden-entrega-")
         create_personal_charge_order_pdf(file_path, settings, cobro, usuario, details)
         return redirect(url_for("static", filename=f"invoices/{filename}"))
+
+    # ------------------------------------------------------------------
+    # Préstamos personales: control privado de dinero prestado.
+    # No es venta, ingreso ni utilidad: no se usa en dashboard ni reportes.
+    # ------------------------------------------------------------------
+    PRESTAMO_MENSAJES = {
+        "created": ("Préstamo registrado.", False),
+        "updated": ("Préstamo actualizado.", False),
+        "deleted": ("Préstamo eliminado.", False),
+        "payment": ("Abono registrado.", False),
+        "payment_deleted": ("Abono eliminado.", False),
+        "invalid": ("Revisa los datos: nombre, monto y fechas válidas.", True),
+        "invalid_amount": ("El monto no es válido o es mayor que el saldo.", True),
+        "amount_below_paid": ("El monto no puede ser menor que lo ya abonado.", True),
+        "error": ("No se pudo guardar. Intenta de nuevo.", True),
+    }
+
+    def _prestamo_hoy():
+        # Honduras (UTC-6) para que la fecha por defecto sea la local.
+        return (datetime.utcnow() - timedelta(hours=6)).date()
+
+    def _prestamo_decimal(raw):
+        try:
+            valor = Decimal((raw or "").replace(",", "").strip())
+        except Exception:
+            return None
+        if not valor.is_finite():
+            return None
+        return valor.quantize(Decimal("0.01"))
+
+    def _prestamo_fecha(raw, requerido=False):
+        raw = (raw or "").strip()
+        if not raw:
+            return None if not requerido else False
+        try:
+            return datetime.strptime(raw, "%Y-%m-%d").date()
+        except ValueError:
+            return False
+
+    def _prestamo_del_usuario(prestamo_id):
+        prestamo = PrestamoPersonal.query.get_or_404(prestamo_id)
+        if prestamo.usuario_id != current_user_id():
+            abort(404)
+        return prestamo
+
+    def _prestamo_abonado(prestamo_id):
+        return Decimal(
+            db.session.query(func.coalesce(func.sum(AbonoPrestamoPersonal.monto), 0))
+            .filter(AbonoPrestamoPersonal.prestamo_id == prestamo_id)
+            .scalar()
+            or 0
+        )
+
+    def _prestamo_resumen(prestamo, abonado, ultimo_abono=None):
+        monto = prestamo.monto or Decimal("0")
+        saldo = max(Decimal("0"), monto - abonado)
+        hoy = _prestamo_hoy()
+        dias_vencido = 0
+        if saldo > 0 and prestamo.fecha_limite and prestamo.fecha_limite < hoy:
+            dias_vencido = (hoy - prestamo.fecha_limite).days
+        return {
+            "id": prestamo.id,
+            "nombre": prestamo.nombre,
+            "telefono": prestamo.telefono,
+            "monto": monto,
+            "abonado": abonado,
+            "saldo": saldo,
+            "porcentaje": float(abonado / monto * 100) if monto > 0 else 0,
+            "fecha": prestamo.fecha,
+            "fecha_limite": prestamo.fecha_limite,
+            "nota": prestamo.nota,
+            "pagado": saldo <= 0,
+            "dias_vencido": dias_vencido,
+            "ultimo_abono": ultimo_abono,
+        }
+
+    def _prestamo_form_datos(form):
+        nombre = (form.get("nombre") or "").strip()[:120]
+        telefono = (form.get("telefono") or "").strip()[:30] or None
+        nota = (form.get("nota") or "").strip() or None
+        monto = _prestamo_decimal(form.get("monto"))
+        fecha = _prestamo_fecha(form.get("fecha"), requerido=True)
+        fecha_limite = _prestamo_fecha(form.get("fecha_limite"))
+        if (
+            not nombre
+            or monto is None
+            or monto <= 0
+            or not fecha
+            or fecha_limite is False
+        ):
+            return None
+        return {
+            "nombre": nombre,
+            "telefono": telefono,
+            "nota": nota,
+            "monto": monto,
+            "fecha": fecha,
+            "fecha_limite": fecha_limite,
+        }
+
+    @app.route("/prestamos", methods=["GET", "POST"])
+    @admin_required
+    def prestamos_personales():
+        if request.method == "POST":
+            datos = _prestamo_form_datos(request.form)
+            if not datos:
+                return redirect(url_for("prestamos_personales", status="invalid"))
+            try:
+                prestamo = PrestamoPersonal(
+                    usuario_id=current_user_id(),
+                    creado=datetime.utcnow(),
+                    **datos,
+                )
+                db.session.add(prestamo)
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                return redirect(url_for("prestamos_personales", status="error"))
+            return redirect(
+                url_for("prestamo_personal_detalle", prestamo_id=prestamo.id, status="created")
+            )
+
+        prestamos_db = (
+            PrestamoPersonal.query.filter_by(usuario_id=current_user_id())
+            .order_by(PrestamoPersonal.fecha.desc(), PrestamoPersonal.id.desc())
+            .all()
+        )
+        ids = [p.id for p in prestamos_db]
+        abonos_map = {}
+        if ids:
+            for prestamo_id, total, ultimo in (
+                db.session.query(
+                    AbonoPrestamoPersonal.prestamo_id,
+                    func.coalesce(func.sum(AbonoPrestamoPersonal.monto), 0),
+                    func.max(AbonoPrestamoPersonal.fecha),
+                )
+                .filter(AbonoPrestamoPersonal.prestamo_id.in_(ids))
+                .group_by(AbonoPrestamoPersonal.prestamo_id)
+                .all()
+            ):
+                abonos_map[prestamo_id] = (Decimal(total or 0), ultimo)
+
+        prestamos = [
+            _prestamo_resumen(p, *abonos_map.get(p.id, (Decimal("0"), None)))
+            for p in prestamos_db
+        ]
+        activos = [p for p in prestamos if not p["pagado"]]
+        # Primero los vencidos, luego por fecha límite más cercana.
+        activos.sort(
+            key=lambda p: (
+                -p["dias_vencido"],
+                p["fecha_limite"] is None,
+                p["fecha_limite"] or p["fecha"],
+            )
+        )
+        pagados = [p for p in prestamos if p["pagado"]]
+        mensaje = PRESTAMO_MENSAJES.get((request.args.get("status") or "").strip())
+        return render_template(
+            "prestamos.html",
+            user=session["user"],
+            activos=activos,
+            pagados=pagados,
+            total_prestado=sum((p["monto"] for p in activos), Decimal("0")),
+            total_pendiente=sum((p["saldo"] for p in activos), Decimal("0")),
+            total_recuperado=sum((p["abonado"] for p in prestamos), Decimal("0")),
+            vencidos=sum(1 for p in activos if p["dias_vencido"]),
+            hoy=_prestamo_hoy(),
+            mensaje=mensaje,
+            abrir_nuevo=request.args.get("nuevo") == "1",
+        )
+
+    @app.get("/prestamos/<int:prestamo_id>")
+    @admin_required
+    def prestamo_personal_detalle(prestamo_id):
+        prestamo = _prestamo_del_usuario(prestamo_id)
+        abonos = (
+            AbonoPrestamoPersonal.query.filter_by(prestamo_id=prestamo.id)
+            .order_by(AbonoPrestamoPersonal.fecha.desc(), AbonoPrestamoPersonal.id.desc())
+            .all()
+        )
+        abonado = sum((a.monto or Decimal("0") for a in abonos), Decimal("0"))
+        mensaje = PRESTAMO_MENSAJES.get((request.args.get("status") or "").strip())
+        return render_template(
+            "prestamo_detalle.html",
+            user=session["user"],
+            p=_prestamo_resumen(prestamo, abonado, abonos[0].fecha if abonos else None),
+            abonos=abonos,
+            hoy=_prestamo_hoy(),
+            mensaje=mensaje,
+        )
+
+    @app.post("/prestamos/<int:prestamo_id>/abonos")
+    @admin_required
+    def registrar_abono_prestamo(prestamo_id):
+        prestamo = _prestamo_del_usuario(prestamo_id)
+        saldo = (prestamo.monto or Decimal("0")) - _prestamo_abonado(prestamo.id)
+        monto = _prestamo_decimal(request.form.get("monto"))
+        fecha = _prestamo_fecha(request.form.get("fecha")) or _prestamo_hoy()
+        if monto is None or monto <= 0 or monto > saldo:
+            return redirect(url_for(
+                "prestamo_personal_detalle", prestamo_id=prestamo.id, status="invalid_amount"
+            ))
+        try:
+            db.session.add(AbonoPrestamoPersonal(
+                prestamo_id=prestamo.id,
+                monto=monto,
+                fecha=fecha,
+                nota=(request.form.get("nota") or "").strip()[:255] or None,
+                creado=datetime.utcnow(),
+            ))
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for(
+                "prestamo_personal_detalle", prestamo_id=prestamo.id, status="error"
+            ))
+        return redirect(url_for(
+            "prestamo_personal_detalle", prestamo_id=prestamo.id, status="payment"
+        ))
+
+    @app.post("/prestamos/<int:prestamo_id>/abonos/<int:abono_id>/delete")
+    @admin_required
+    def eliminar_abono_prestamo(prestamo_id, abono_id):
+        prestamo = _prestamo_del_usuario(prestamo_id)
+        abono = AbonoPrestamoPersonal.query.filter_by(
+            id=abono_id, prestamo_id=prestamo.id
+        ).first_or_404()
+        try:
+            db.session.delete(abono)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for(
+                "prestamo_personal_detalle", prestamo_id=prestamo.id, status="error"
+            ))
+        return redirect(url_for(
+            "prestamo_personal_detalle", prestamo_id=prestamo.id, status="payment_deleted"
+        ))
+
+    @app.post("/prestamos/<int:prestamo_id>/edit")
+    @admin_required
+    def editar_prestamo(prestamo_id):
+        prestamo = _prestamo_del_usuario(prestamo_id)
+        datos = _prestamo_form_datos(request.form)
+        if not datos:
+            return redirect(url_for(
+                "prestamo_personal_detalle", prestamo_id=prestamo.id, status="invalid"
+            ))
+        if datos["monto"] < _prestamo_abonado(prestamo.id):
+            return redirect(url_for(
+                "prestamo_personal_detalle", prestamo_id=prestamo.id, status="amount_below_paid"
+            ))
+        try:
+            for campo, valor in datos.items():
+                setattr(prestamo, campo, valor)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for(
+                "prestamo_personal_detalle", prestamo_id=prestamo.id, status="error"
+            ))
+        return redirect(url_for(
+            "prestamo_personal_detalle", prestamo_id=prestamo.id, status="updated"
+        ))
+
+    @app.post("/prestamos/<int:prestamo_id>/delete")
+    @admin_required
+    def eliminar_prestamo(prestamo_id):
+        prestamo = _prestamo_del_usuario(prestamo_id)
+        try:
+            AbonoPrestamoPersonal.query.filter_by(prestamo_id=prestamo.id).delete(
+                synchronize_session=False
+            )
+            db.session.delete(prestamo)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for(
+                "prestamo_personal_detalle", prestamo_id=prestamo.id, status="error"
+            ))
+        return redirect(url_for("prestamos_personales", status="deleted"))
 
     @app.get("/receipts/<path:filename>")
     def receipt_file(filename):
