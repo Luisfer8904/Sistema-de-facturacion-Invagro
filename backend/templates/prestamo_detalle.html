@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Préstamo · {{ p.nombre }} | Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261209-prestamos" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261209-dash" />{% endblock %}
 {% macro money(v) %}L {{ "{:,.2f}".format(v or 0) }}{% endmacro %}
 {% block content %}
 {% set tel_digits = (p.telefono or '')|replace(' ', '')|replace('-', '')|replace('+', '') %}

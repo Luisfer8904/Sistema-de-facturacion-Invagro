@@ -94,3 +94,36 @@
   .loan-summary strong{font-size:16px}
   .loan-hero-stats{grid-template-columns:1fr 1fr}
 }
+
+/* Bloque del dashboard */
+.loan-dash{margin:18px 0;padding:16px 18px;border:1px solid #e1e8e4;border-radius:18px;background:#fff}
+.loan-dash-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.loan-dash-head .secondary-button{flex:0 0 auto;white-space:nowrap}
+.loan-dash-head h3{margin:2px 0 0;color:#1c3027;font-size:18px}
+.loan-dash-stats{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:10px}
+.loan-dash-stats>div{padding:10px 12px;border-radius:12px;background:#f4f7f5}
+.loan-dash-stats span,.loan-dash-stats strong{display:block}
+.loan-dash-stats span{color:#7e8d85;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.loan-dash-stats strong{margin-top:2px;color:#1c3027;font-size:18px;white-space:nowrap}
+.loan-dash-stats .loan-dash-main{background:linear-gradient(135deg,#0f4c3a,#1b7655)}
+.loan-dash-stats .loan-dash-main span{color:#cfe3d8}
+.loan-dash-stats .loan-dash-main strong{color:#fff}
+.loan-dash-stats .is-late{background:#fdecec}
+.loan-dash-stats .is-late strong{color:#b42f2f}
+.loan-dash-list{display:grid;gap:6px}
+.loan-dash-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid #edf1ef;border-left:4px solid #e0a43a;border-radius:10px;color:inherit;text-decoration:none}
+.loan-dash-row:hover{background:#f6fbf8}
+.loan-dash-row.is-late{border-left-color:#d64545}
+.loan-dash-row>div{min-width:0}
+.loan-dash-row strong,.loan-dash-row small{display:block}
+.loan-dash-row>div:first-child strong{color:#1f3c30;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.loan-dash-row small{color:#87938d;font-size:12px}
+.loan-dash-row.is-late small{color:#b42f2f}
+.loan-dash-amount{flex:0 0 auto;text-align:right}
+.loan-dash-more{display:block;margin-top:8px;color:#126348;font-size:13px;font-weight:700;text-align:right;text-decoration:none}
+@media(max-width:720px){
+  .loan-dash{padding:12px 14px}
+  .loan-dash-stats{grid-template-columns:1fr 1fr}
+  .loan-dash-stats .loan-dash-main{grid-column:1/-1}
+  .loan-dash-head .secondary-button{padding:6px 12px;font-size:13px}
+}

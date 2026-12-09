@@ -4718,6 +4718,7 @@ def create_app():
             sales_current_month_total=sales_current_month_total,
             sales_month_change=sales_month_change,
             top_product_series=top_product_series,
+            prestamos_dash=_prestamos_dashboard(),
         )
 
     @app.get("/dashboard-aves")
@@ -8359,6 +8360,53 @@ def create_app():
             "pagado": saldo <= 0,
             "dias_vencido": dias_vencido,
             "ultimo_abono": ultimo_abono,
+        }
+
+    def _prestamos_dashboard():
+        """Resumen de préstamos para el dashboard (bloque aparte, no es venta)."""
+        if not current_user_is_admin():
+            return None
+        try:
+            prestamos_db = PrestamoPersonal.query.filter_by(
+                usuario_id=current_user_id()
+            ).all()
+            ids = [p.id for p in prestamos_db]
+            abonos_map = {}
+            if ids:
+                for prestamo_id, total, ultimo in (
+                    db.session.query(
+                        AbonoPrestamoPersonal.prestamo_id,
+                        func.coalesce(func.sum(AbonoPrestamoPersonal.monto), 0),
+                        func.max(AbonoPrestamoPersonal.fecha),
+                    )
+                    .filter(AbonoPrestamoPersonal.prestamo_id.in_(ids))
+                    .group_by(AbonoPrestamoPersonal.prestamo_id)
+                    .all()
+                ):
+                    abonos_map[prestamo_id] = (Decimal(total or 0), ultimo)
+        except SQLAlchemyError:
+            db.session.rollback()
+            return None
+        activos = [
+            r for r in (
+                _prestamo_resumen(p, *abonos_map.get(p.id, (Decimal("0"), None)))
+                for p in prestamos_db
+            )
+            if not r["pagado"]
+        ]
+        activos.sort(
+            key=lambda p: (
+                -p["dias_vencido"],
+                p["fecha_limite"] is None,
+                p["fecha_limite"] or p["fecha"],
+            )
+        )
+        return {
+            "total": len(prestamos_db),
+            "activos": len(activos),
+            "pendiente": sum((p["saldo"] for p in activos), Decimal("0")),
+            "vencidos": sum(1 for p in activos if p["dias_vencido"]),
+            "lista": activos[:4],
         }
 
     def _prestamo_form_datos(form):
