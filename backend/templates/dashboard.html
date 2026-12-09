@@ -125,44 +125,16 @@
                 <strong>L {{ "{:,.2f}".format(cobros_personales_saldo or 0) }}</strong>
                 <small>{{ "{:,}".format(cobros_personales_pendientes or 0) }} cuentas activas</small>
               </div>
+              {% if prestamos_dash %}
+              <a class="metric" href="/prestamos" style="grid-column:1/-1;color:inherit;text-decoration:none">
+                <span>🤝 Préstamos personales</span>
+                <strong>L {{ "{:,.2f}".format(prestamos_dash.pendiente) }}</strong>
+                <small>{{ prestamos_dash.activos }} activos{% if prestamos_dash.vencidos %} · {{ prestamos_dash.vencidos }} vencidos{% endif %}&nbsp;· fuera del total</small>
+              </a>
+              {% endif %}
             </div>
           </div>
         </section>
-
-        {% if prestamos_dash %}
-        <link rel="stylesheet" href="/static/css/prestamos.css?v=20261209-dash" />
-        <section class="loan-dash">
-          <header class="loan-dash-head">
-            <div>
-              <span class="section-kicker">Control personal · no es venta</span>
-              <h3>🤝 Préstamos personales</h3>
-            </div>
-            <a class="secondary-button" href="/prestamos">Ver todos</a>
-          </header>
-          {% if prestamos_dash.total %}
-            <div class="loan-dash-stats">
-              <div class="loan-dash-main"><span>Me deben</span><strong>L {{ "{:,.2f}".format(prestamos_dash.pendiente) }}</strong></div>
-              <div><span>Activos</span><strong>{{ prestamos_dash.activos }}</strong></div>
-              <div class="{{ 'is-late' if prestamos_dash.vencidos }}"><span>Vencidos</span><strong>{{ prestamos_dash.vencidos }}</strong></div>
-            </div>
-            {% if prestamos_dash.lista %}
-              <div class="loan-dash-list">
-                {% for p in prestamos_dash.lista %}
-                  <a class="loan-dash-row{% if p.dias_vencido %} is-late{% endif %}" href="/prestamos/{{ p.id }}">
-                    <div><strong>{{ p.nombre }}</strong><small>{% if p.dias_vencido %}Vencido {{ p.dias_vencido }} d{% elif p.fecha_limite %}Vence {{ p.fecha_limite.strftime('%d/%m/%Y') }}{% else %}Prestado {{ p.fecha.strftime('%d/%m/%Y') }}{% endif %}</small></div>
-                    <div class="loan-dash-amount"><strong>L {{ "{:,.2f}".format(p.saldo) }}</strong><small>de L {{ "{:,.2f}".format(p.monto) }}</small></div>
-                  </a>
-                {% endfor %}
-              </div>
-              {% if prestamos_dash.activos > prestamos_dash.lista|length %}<a class="loan-dash-more" href="/prestamos">Ver {{ prestamos_dash.activos - prestamos_dash.lista|length }} más →</a>{% endif %}
-            {% else %}
-              <p class="loan-empty">Nadie te debe nada por ahora.</p>
-            {% endif %}
-          {% else %}
-            <p class="loan-empty">Aún no registras préstamos. <a href="/prestamos?nuevo=1">Registrar el primero</a></p>
-          {% endif %}
-        </section>
-        {% endif %}
 
         <section class="top-products-trend-card">
           <div class="top-products-trend-head">
