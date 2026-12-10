@@ -75,7 +75,16 @@
           </article>
         </section>
 
-        <section class="cd-section">
+        {% if pago_estado and pago_estado != 'ok' %}
+          <div class="cd-alert" role="alert">
+            {% if pago_estado == 'monto_mayor' %}El valor es mayor que el saldo de la factura. No se registró el pago.
+            {% elif pago_estado == 'monto_invalido' %}Escriba un valor mayor que cero. No se registró el pago.
+            {% elif pago_estado == 'ya_pagada' %}Esa factura ya no está pendiente.
+            {% else %}No se pudo registrar el pago. Intente de nuevo.{% endif %}
+          </div>
+        {% endif %}
+
+        <section class="cd-section" id="facturas-pendientes">
           <div class="cd-section-head">
             <h3>Facturas pendientes</h3>
             <span class="cd-count">{{ facturas_pendientes|length }}</span>
@@ -103,8 +112,17 @@
                     {% set pct = (f.abonado / f.total * 100)|float %}
                     <div class="cd-progress" title="Abonado {{ '%.0f'|format(pct) }}%"><i style="width: {{ '%.1f'|format(pct) }}%"></i></div>
                   {% endif %}
+                  <div class="cd-item-actions">
+                    <button class="primary-button cd-pay-button" type="button"
+                            data-pay-invoice
+                            data-id="{{ f.id }}"
+                            data-invoice="{{ f.numero }}"
+                            data-date="{{ f.fecha }}"
+                            data-balance="{{ '%.2f'|format(f.saldo) }}"
+                            data-collector="{{ f.vendedor_id or '' }}">
+                      Cobrar
+                    </button>
                   {% if f.pdf_url %}
-                    <div class="cd-item-actions">
                       <a class="secondary-button" href="{{ f.pdf_url }}" target="_blank" rel="noopener">Ver PDF</a>
                       <button class="whatsapp-button" type="button"
                               data-share-pdf="{{ f.pdf_url }}"
@@ -112,8 +130,8 @@
                               data-share-message="Hola {{ cliente.nombre }}, te recuerdo la factura {{ f.numero }} con saldo pendiente de L {{ '{:,.2f}'.format(f.saldo) }}.">
                         Enviar
                       </button>
-                    </div>
                   {% endif %}
+                  </div>
                 </article>
               {% endfor %}
             </div>
@@ -206,10 +224,163 @@
             </div>
           </section>
         {% endif %}
+
+        <div class="modal" id="credit-payment-modal" aria-hidden="true">
+          <div class="modal-card credit-payment-modal-card" role="dialog" aria-modal="true" aria-labelledby="credit-payment-title">
+            <div class="modal-header">
+              <div>
+                <span class="modal-eyebrow">Factura a crédito</span>
+                <h3 id="credit-payment-title">Registrar pago</h3>
+              </div>
+              <button class="modal-close" type="button" data-payment-close aria-label="Cerrar">×</button>
+            </div>
+
+            <div class="credit-payment-summary">
+              <div>
+                <span>Factura</span>
+                <strong id="payment-invoice">-</strong>
+              </div>
+              <div>
+                <span>Fecha</span>
+                <strong id="payment-date">-</strong>
+              </div>
+              <div>
+                <span>Saldo pendiente</span>
+                <strong id="payment-balance">L 0.00</strong>
+              </div>
+            </div>
+
+            <form class="credit-payment-form" id="credit-payment-form" method="post">
+              <input type="hidden" name="next" value="/clientes/{{ cliente.id }}" />
+              <label>
+                Tipo de registro
+                <select id="payment-type" name="tipo" required>
+                  <option value="pago">Pago total</option>
+                  <option value="abono">Abono (pago parcial)</option>
+                </select>
+              </label>
+              <label>
+                Cobrador
+                <select id="payment-collector" name="cobrador_id" required>
+                  <option value="">Seleccionar cobrador</option>
+                  {% for vendedor in vendedores %}
+                    <option value="{{ vendedor.id }}">{{ vendedor.nombre_completo or vendedor.username }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                Valor recibido
+                <span class="money-input-wrap">
+                  <span>L</span>
+                  <input id="payment-amount" type="number" name="monto" min="0.01" step="0.01" inputmode="decimal" required />
+                </span>
+                <small id="payment-amount-help">El pago total corresponde al saldo pendiente.</small>
+              </label>
+              <div class="credit-payment-form-actions">
+                <button class="secondary-button" type="button" data-payment-close>Cancelar</button>
+                <button class="primary-button" type="submit" id="payment-submit">Registrar pago total</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        {% if recibo_url %}
+          <div class="modal open" id="receipt-modal" aria-hidden="false">
+            <div class="modal-card">
+              <div class="modal-header">
+                <h3>Pago registrado ✅</h3>
+                <button class="modal-close" type="button" data-receipt-close aria-label="Cerrar">×</button>
+              </div>
+              <div class="account-modal-body">
+                <p>El recibo de pago está listo.</p>
+                <div class="report-actions">
+                  <a class="primary-button" href="{{ recibo_url }}" target="_blank" rel="noopener">Ver recibo</a>
+                  <button class="whatsapp-button" type="button"
+                          data-share-pdf="{{ recibo_url }}"
+                          data-share-name="Recibo de pago.pdf"
+                          data-share-message="Hola {{ cliente.nombre }}, te envío el recibo de tu pago. Gracias.">
+                    Enviar por WhatsApp
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        {% endif %}
       </main>
     </div>
   </div>
   <script>
+    (() => {
+      const modal = document.getElementById("credit-payment-modal");
+      const form = document.getElementById("credit-payment-form");
+      const type = document.getElementById("payment-type");
+      const collector = document.getElementById("payment-collector");
+      const amount = document.getElementById("payment-amount");
+      const help = document.getElementById("payment-amount-help");
+      const submit = document.getElementById("payment-submit");
+      let invoiceId = "";
+      let balance = "0.00";
+
+      const update = () => {
+        const full = type.value === "pago";
+        form.action = full
+          ? `/facturas/credito/${invoiceId}/cobrar`
+          : `/facturas/credito/${invoiceId}/abonos`;
+        amount.value = full ? balance : "";
+        amount.readOnly = full;
+        amount.max = balance;
+        help.textContent = full
+          ? "El pago total corresponde al saldo pendiente."
+          : "Ingrese un valor menor o igual al saldo.";
+        submit.textContent = full ? "Registrar pago total" : "Registrar abono";
+      };
+      const close = () => {
+        modal.classList.remove("open");
+        modal.setAttribute("aria-hidden", "true");
+      };
+      document.querySelectorAll("[data-pay-invoice]").forEach((button) => {
+        button.addEventListener("click", () => {
+          invoiceId = button.dataset.id;
+          balance = button.dataset.balance || "0.00";
+          document.getElementById("payment-invoice").textContent = button.dataset.invoice || "-";
+          document.getElementById("payment-date").textContent = button.dataset.date || "-";
+          document.getElementById("payment-balance").textContent =
+            "L " + Number(balance).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          type.value = "pago";
+          const wanted = button.dataset.collector || "";
+          collector.value = Array.from(collector.options).some((o) => o.value === wanted) ? wanted : "";
+          update();
+          modal.classList.add("open");
+          modal.setAttribute("aria-hidden", "false");
+        });
+      });
+      type.addEventListener("change", () => {
+        update();
+        if (type.value === "abono") amount.focus();
+      });
+      form.addEventListener("submit", () => {
+        submit.disabled = true;
+        submit.textContent = "Guardando…";
+      });
+      modal.querySelectorAll("[data-payment-close]").forEach((b) => b.addEventListener("click", close));
+      modal.addEventListener("click", (event) => {
+        if (event.target === modal) close();
+      });
+
+      const receipt = document.getElementById("receipt-modal");
+      if (receipt) {
+        const closeReceipt = () => {
+          receipt.classList.remove("open");
+          // Quita ?recibo= de la URL para que no vuelva a salir al recargar.
+          history.replaceState(null, "", window.location.pathname);
+        };
+        receipt.querySelectorAll("[data-receipt-close]").forEach((b) => b.addEventListener("click", closeReceipt));
+        receipt.addEventListener("click", (event) => {
+          if (event.target === receipt) closeReceipt();
+        });
+      }
+    })();
+
     document.addEventListener("DOMContentLoaded", () => {
     const shareButtons = document.querySelectorAll("[data-share-pdf]");
     shareButtons.forEach((button, index) => {

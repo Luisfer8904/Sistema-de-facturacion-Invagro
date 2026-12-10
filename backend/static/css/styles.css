@@ -9672,6 +9672,15 @@ body.role-admin .user-pill::before {
 .cd-progress i, .cd-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22c55e, #0f766e); }
 .cd-item-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cd-item-actions .secondary-button, .cd-item-actions .whatsapp-button { min-height: 40px; justify-content: center; text-align: center; }
+.cd-item-actions .cd-pay-button { grid-column: 1 / -1; min-height: 44px; justify-content: center; text-align: center; font-weight: 800; }
+.cliente-detalle-page #receipt-modal .report-actions { display: grid; gap: 10px; }
+.cliente-detalle-page #receipt-modal .report-actions > * { width: 100%; min-height: 46px; justify-content: center; text-align: center; margin: 0; }
+.cd-alert { padding: 12px 14px; border-radius: 14px; background: #fde8e8; border: 1px solid #f7c6c6; color: #b42318; font-weight: 700; font-size: 0.9rem; }
+.cliente-detalle-page .credit-payment-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 720px) {
+  .cliente-detalle-page .credit-payment-summary { grid-template-columns: 1fr 1fr; }
+  .cliente-detalle-page .credit-payment-summary div:last-child { grid-column: 1 / -1; }
+}
 .cd-products { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; counter-reset: prod; }
 .cd-products li { display: grid; gap: 6px; counter-increment: prod; }
 .cd-product-row { display: flex; justify-content: space-between; gap: 10px; }

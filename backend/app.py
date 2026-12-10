@@ -8269,6 +8269,21 @@ def create_app():
             abort(404)
         return send_from_directory(folder, filename, as_attachment=False)
 
+    def _redirect_despues_de_cobro(recibo=None, estado=None):
+        """Vuelve a la pantalla desde donde se cobro (ficha del cliente o facturas a credito)."""
+        destino = (request.form.get("next") or "").strip()
+        if not re.fullmatch(r"/clientes/\d+", destino):
+            destino = None
+        params = {}
+        if recibo:
+            params["recibo"] = recibo
+        if destino:
+            if estado:
+                params["pago"] = estado
+            query = urllib.parse.urlencode(params)
+            return redirect(destino + (f"?{query}" if query else "") + "#facturas-pendientes")
+        return redirect(url_for("facturas_credito", **params))
+
     @app.post("/facturas/credito/<int:factura_id>/cobrar")
     def cobrar_factura_credito(factura_id):
         if not session.get("user"):
@@ -8278,9 +8293,9 @@ def create_app():
             factura = FacturaContado.query.get_or_404(factura_id)
         except SQLAlchemyError:
             db.session.rollback()
-            return redirect(url_for("facturas_credito"))
+            return _redirect_despues_de_cobro(estado="error")
         if factura.estado != "credito":
-            return redirect(url_for("facturas_credito"))
+            return _redirect_despues_de_cobro(estado="ya_pagada")
 
         recibo_filename = None
         try:
@@ -8327,9 +8342,8 @@ def create_app():
                     app.logger.exception("No se pudo generar recibo de cobro.")
         except SQLAlchemyError:
             db.session.rollback()
-        if recibo_filename:
-            return redirect(url_for("facturas_credito", recibo=recibo_filename))
-        return redirect(url_for("facturas_credito"))
+            return _redirect_despues_de_cobro(estado="error")
+        return _redirect_despues_de_cobro(recibo=recibo_filename, estado="ok")
 
     @app.post("/facturas/credito/<int:factura_id>/abonos")
     def registrar_abono_factura(factura_id):
@@ -8340,18 +8354,18 @@ def create_app():
             monto_raw = request.form.get("monto", "0").strip()
             monto = Decimal(monto_raw)
         except Exception:
-            return redirect(url_for("facturas_credito"))
+            return _redirect_despues_de_cobro(estado="monto_invalido")
         if monto <= 0:
-            return redirect(url_for("facturas_credito"))
+            return _redirect_despues_de_cobro(estado="monto_invalido")
 
         factura = FacturaContado.query.get_or_404(factura_id)
         if factura.estado != "credito":
-            return redirect(url_for("facturas_credito"))
+            return _redirect_despues_de_cobro(estado="ya_pagada")
 
         pago_actual = factura.pago or Decimal("0")
         saldo = (factura.total or Decimal("0")) - pago_actual
         if monto > saldo:
-            return redirect(url_for("facturas_credito"))
+            return _redirect_despues_de_cobro(estado="monto_mayor")
 
         recibo_filename = None
         try:
@@ -8397,9 +8411,8 @@ def create_app():
                 app.logger.exception("No se pudo generar recibo de abono.")
         except SQLAlchemyError:
             db.session.rollback()
-        if recibo_filename:
-            return redirect(url_for("facturas_credito", recibo=recibo_filename))
-        return redirect(url_for("facturas_credito"))
+            return _redirect_despues_de_cobro(estado="error")
+        return _redirect_despues_de_cobro(recibo=recibo_filename, estado="ok")
 
     @app.get("/facturas/historial")
     @admin_required
@@ -8660,6 +8673,7 @@ def create_app():
                         "total": total,
                         "abonado": abonado,
                         "saldo": saldo,
+                        "vendedor_id": factura.usuario_id,
                         "pdf_url": (
                             url_for("static", filename=f"invoices/{factura.pdf_filename}")
                             if factura.pdf_filename
@@ -8741,11 +8755,24 @@ def create_app():
 
         saldo_credito = sum((f["saldo"] for f in facturas_pendientes), Decimal("0"))
         saldo_cobros = sum((c["saldo"] for c in cobros_pendientes), Decimal("0"))
+        try:
+            vendedores = get_active_vendedores()
+        except SQLAlchemyError:
+            db.session.rollback()
+            vendedores = []
+        recibo_url = None
+        recibo_filename = (request.args.get("recibo") or "").strip()
+        if recibo_filename and "/" not in recibo_filename:
+            recibo_url = url_for("receipt_file", filename=recibo_filename)
+        pago_estado = (request.args.get("pago") or "").strip()
         max_producto = max((p["total"] for p in top_productos), default=0) or 1
         return render_template(
             "cliente_detalle.html",
             user=session["user"],
             cliente=cliente,
+            vendedores=vendedores,
+            recibo_url=recibo_url,
+            pago_estado=pago_estado,
             facturas_pendientes=facturas_pendientes,
             cobros_pendientes=cobros_pendientes,
             saldo_credito=saldo_credito,
