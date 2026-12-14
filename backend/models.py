@@ -537,6 +537,36 @@ class AbonoPrestamoPersonal(db.Model):
     creado = db.Column(db.DateTime)
 
 
+class DeudaPorPagar(db.Model):
+    """Deuda por pagar: lo que Invagro debe a terceros. Solo control de pagos."""
+    __tablename__ = "inva-deudas_por_pagar"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"))
+    acreedor = db.Column(db.String(120), nullable=False)
+    concepto = db.Column(db.String(120))
+    telefono = db.Column(db.String(30))
+    monto = db.Column(db.Numeric(12, 2), nullable=False)
+    fecha = db.Column(db.Date, nullable=False)
+    fecha_vencimiento = db.Column(db.Date)
+    nota = db.Column(db.Text)
+    creado = db.Column(db.DateTime)
+
+
+class AbonoDeudaPorPagar(db.Model):
+    __tablename__ = "inva-abonos_deudas_por_pagar"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    deuda_id = db.Column(
+        db.Integer, db.ForeignKey("inva-deudas_por_pagar.id"), nullable=False
+    )
+    monto = db.Column(db.Numeric(12, 2), nullable=False)
+    fecha = db.Column(db.Date, nullable=False)
+    nota = db.Column(db.String(255))
+    creado = db.Column(db.DateTime)
+
 class FacturaCredito(db.Model):
     __tablename__ = "inva-facturas_credito"
     __table_args__ = {"extend_existing": True}

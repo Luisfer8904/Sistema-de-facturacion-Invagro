@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Deuda · {{ d.acreedor }} | Invagro{% endblock %}
+{% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/deudas.css?v=20261213" />{% endblock %}
+{% macro money(v) %}L {{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+{% block content %}
+{% set tel_digits = (d.telefono or '')|replace(' ', '')|replace('-', '')|replace('+', '') %}
+<div class="dashboard-container"><div class="main-content">
+  <div class="topbar"><div class="topbar-left invoice-detail-topbar-title"><a class="invoice-back-link" href="{{ url_for('deudas_por_pagar') }}">←</a><div><span>Deuda por pagar{% if d.concepto %} · {{ d.concepto }}{% endif %}</span><h2>{{ d.acreedor }}</h2></div></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
+  <main class="content-area loan-page debt-page">
+    {% if mensaje %}<div class="{{ 'form-error' if mensaje[1] else 'form-success' }}">{{ mensaje[0] }}</div>{% endif %}
+
+    <section class="loan-hero debt-hero{% if d.dias_vencido %} is-late{% elif d.vence_pronto %} is-soon{% elif d.pagada %} is-paid{% endif %}">
+      <div class="loan-hero-top">
+        <div><span>{% if d.pagada %}Deuda pagada{% else %}Saldo por pagar{% endif %}</span><strong>{{ money(d.saldo) }}</strong></div>
+        {% if d.pagada %}<span class="loan-tag paid">Pagada</span>
+        {% elif d.dias_vencido %}<span class="loan-tag late">Vencida hace {{ d.dias_vencido }} d</span>
+        {% elif d.vence_pronto %}<span class="loan-tag soon">{% if d.dias_para_vencer == 0 %}Vence hoy{% elif d.dias_para_vencer == 1 %}Vence mañana{% else %}Vence en {{ d.dias_para_vencer }} d{% endif %}</span>{% endif %}
+      </div>
+      <div class="loan-progress"><i style="width: {{ '%.1f'|format(d.porcentaje) }}%"></i></div>
+      <div class="loan-hero-stats">
+        <div><span>Monto</span><strong>{{ money(d.monto) }}</strong></div>
+        <div><span>Pagado</span><strong>{{ money(d.pagado_monto) }}</strong></div>
+        <div><span>Fecha</span><strong>{{ d.fecha.strftime('%d/%m/%Y') }}</strong></div>
+        <div><span>Vence</span><strong>{{ d.fecha_vencimiento.strftime('%d/%m/%Y') if d.fecha_vencimiento else '—' }}</strong></div>
+      </div>
+      {% if d.nota %}<p class="loan-hero-note">{{ d.nota }}</p>{% endif %}
+      {% if d.telefono %}
+        <div class="loan-contact">
+          <a class="secondary-button" href="tel:{{ d.telefono|replace(' ', '') }}">📞 Llamar</a>
+          {% if tel_digits %}<a class="secondary-button" href="https://wa.me/{{ tel_digits if tel_digits|length > 8 else '504' ~ tel_digits }}" target="_blank" rel="noopener">💬 WhatsApp</a>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+
+    {% if not d.pagada %}
+      <section class="loan-card-panel">
+        <h3>Registrar pago</h3>
+        <form method="post" action="{{ url_for('registrar_pago_deuda', deuda_id=d.id) }}" class="loan-form">
+          <label><span>Monto (L)</span><input id="loan-payment-amount" name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" max="{{ '%.2f'|format(d.saldo) }}" required placeholder="0.00"></label>
+          <label><span>Fecha</span><input name="fecha" type="date" value="{{ hoy.isoformat() }}" required></label>
+          <label class="loan-span-2"><span>Nota</span><input name="nota" maxlength="255" placeholder="Opcional: efectivo, transferencia, # de recibo…"></label>
+          <button class="secondary-button" type="button" data-fill="{{ '%.2f'|format(d.saldo) }}">Pagar todo</button>
+          <button class="primary-button" type="submit">Guardar pago</button>
+        </form>
+      </section>
+    {% endif %}
+
+    <section class="loan-card-panel">
+      <h3>Pagos <small>{{ pagos|length }}</small></h3>
+      {% for a in pagos %}
+        <div class="loan-payment-row">
+          <div><strong>{{ money(a.monto) }}</strong><small>{{ a.fecha.strftime('%d/%m/%Y') }}{% if a.nota %} · {{ a.nota }}{% endif %}</small></div>
+          <form method="post" action="{{ url_for('eliminar_pago_deuda', deuda_id=d.id, pago_id=a.id) }}" onsubmit="return confirm('¿Eliminar este pago de {{ money(a.monto) }}?');"><button class="loan-icon-button" type="submit" title="Eliminar pago" aria-label="Eliminar pago">✕</button></form>
+        </div>
+      {% else %}
+        <p class="loan-empty">Todavía no hay pagos.</p>
+      {% endfor %}
+    </section>
+
+    <details class="loan-card-panel loan-edit">
+      <summary><h3>Editar deuda</h3></summary>
+      <form method="post" action="{{ url_for('editar_deuda', deuda_id=d.id) }}" class="loan-form">
+        <label class="loan-span-2"><span>¿A quién le debes?</span><input name="acreedor" maxlength="120" required value="{{ d.acreedor }}"></label>
+        <label class="loan-span-2"><span>Concepto</span><input name="concepto" maxlength="120" value="{{ d.concepto or '' }}"></label>
+        <label><span>Monto (L)</span><input name="monto" type="number" inputmode="decimal" step="0.01" min="{{ '%.2f'|format(d.pagado_monto) if d.pagado_monto > 0 else '0.01' }}" required value="{{ '%.2f'|format(d.monto) }}"></label>
+        <label><span>Teléfono</span><input name="telefono" type="tel" maxlength="30" value="{{ d.telefono or '' }}"></label>
+        <label><span>Fecha</span><input name="fecha" type="date" required value="{{ d.fecha.isoformat() }}"></label>
+        <label><span>Vence</span><input name="fecha_vencimiento" type="date" value="{{ d.fecha_vencimiento.isoformat() if d.fecha_vencimiento else '' }}"></label>
+        <label class="loan-span-2"><span>Nota</span><input name="nota" maxlength="500" value="{{ d.nota or '' }}"></label>
+        <button class="primary-button loan-span-2" type="submit">Guardar cambios</button>
+      </form>
+      <form method="post" action="{{ url_for('eliminar_deuda', deuda_id=d.id) }}" class="loan-delete" onsubmit="return confirm('¿Eliminar esta deuda y todos sus pagos? No se puede deshacer.');">
+        <button type="submit">Eliminar deuda</button>
+      </form>
+    </details>
+  </main>
+</div></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const btn = document.querySelector("[data-fill]");
+  const input = document.getElementById("loan-payment-amount");
+  if (btn && input) btn.addEventListener("click", () => { input.value = btn.dataset.fill; input.focus(); });
+});
+</script>
+{% endblock %}

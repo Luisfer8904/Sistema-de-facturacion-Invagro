@@ -49,6 +49,8 @@ from models import (
     AbonoCobroPersonal,
     AbonoFactura,
     AbonoPrestamoPersonal,
+    AbonoDeudaPorPagar,
+    DeudaPorPagar,
     AjustesNegocio,
     AvesGranjaCliente,
     AvesLoteActividad,
@@ -8259,6 +8261,274 @@ def create_app():
                 "prestamo_personal_detalle", prestamo_id=prestamo.id, status="error"
             ))
         return redirect(url_for("prestamos_personales", status="deleted"))
+
+    # ------------------------------------------------------------------
+    # Deudas por pagar: lo que Invagro debe a terceros (proveedores,
+    # servicios, tarjetas...). Solo control de pagos: no toca inventario,
+    # compras, ventas, dashboard ni reportes. Una sola lista para admins.
+    # ------------------------------------------------------------------
+    DEUDA_MENSAJES = {
+        "created": ("Deuda registrada.", False),
+        "updated": ("Deuda actualizada.", False),
+        "deleted": ("Deuda eliminada.", False),
+        "payment": ("Pago registrado.", False),
+        "payment_deleted": ("Pago eliminado.", False),
+        "invalid": ("Revisa los datos: a quién le debes, monto y fechas válidas.", True),
+        "invalid_amount": ("El monto no es válido o es mayor que el saldo.", True),
+        "amount_below_paid": ("El monto no puede ser menor que lo ya pagado.", True),
+        "error": ("No se pudo guardar. Intenta de nuevo.", True),
+    }
+    DEUDA_DIAS_PRONTO = 7
+
+    def _deuda_pagado(deuda_id):
+        return Decimal(
+            db.session.query(func.coalesce(func.sum(AbonoDeudaPorPagar.monto), 0))
+            .filter(AbonoDeudaPorPagar.deuda_id == deuda_id)
+            .scalar()
+            or 0
+        )
+
+    def _deuda_resumen(deuda, pagado, ultimo_pago=None):
+        monto = deuda.monto or Decimal("0")
+        saldo = max(Decimal("0"), monto - pagado)
+        hoy = _prestamo_hoy()
+        dias_vencido = 0
+        dias_para_vencer = None
+        if saldo > 0 and deuda.fecha_vencimiento:
+            if deuda.fecha_vencimiento < hoy:
+                dias_vencido = (hoy - deuda.fecha_vencimiento).days
+            else:
+                dias_para_vencer = (deuda.fecha_vencimiento - hoy).days
+        return {
+            "id": deuda.id,
+            "acreedor": deuda.acreedor,
+            "concepto": deuda.concepto,
+            "telefono": deuda.telefono,
+            "monto": monto,
+            "pagado_monto": pagado,
+            "saldo": saldo,
+            "porcentaje": float(pagado / monto * 100) if monto > 0 else 0,
+            "fecha": deuda.fecha,
+            "fecha_vencimiento": deuda.fecha_vencimiento,
+            "nota": deuda.nota,
+            "pagada": saldo <= 0,
+            "dias_vencido": dias_vencido,
+            "vence_pronto": dias_para_vencer is not None
+            and dias_para_vencer <= DEUDA_DIAS_PRONTO,
+            "dias_para_vencer": dias_para_vencer,
+            "ultimo_pago": ultimo_pago,
+        }
+
+    def _deuda_form_datos(form):
+        acreedor = (form.get("acreedor") or "").strip()[:120]
+        concepto = (form.get("concepto") or "").strip()[:120] or None
+        telefono = (form.get("telefono") or "").strip()[:30] or None
+        nota = (form.get("nota") or "").strip() or None
+        monto = _prestamo_decimal(form.get("monto"))
+        fecha = _prestamo_fecha(form.get("fecha"), requerido=True)
+        fecha_vencimiento = _prestamo_fecha(form.get("fecha_vencimiento"))
+        if (
+            not acreedor
+            or monto is None
+            or monto <= 0
+            or not fecha
+            or fecha_vencimiento is False
+        ):
+            return None
+        return {
+            "acreedor": acreedor,
+            "concepto": concepto,
+            "telefono": telefono,
+            "nota": nota,
+            "monto": monto,
+            "fecha": fecha,
+            "fecha_vencimiento": fecha_vencimiento,
+        }
+
+    @app.route("/deudas", methods=["GET", "POST"])
+    @admin_required
+    def deudas_por_pagar():
+        if request.method == "POST":
+            datos = _deuda_form_datos(request.form)
+            if not datos:
+                return redirect(url_for("deudas_por_pagar", status="invalid", nuevo=1))
+            try:
+                deuda = DeudaPorPagar(
+                    usuario_id=current_user_id(),
+                    creado=datetime.utcnow(),
+                    **datos,
+                )
+                db.session.add(deuda)
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                return redirect(url_for("deudas_por_pagar", status="error"))
+            return redirect(
+                url_for("deuda_por_pagar_detalle", deuda_id=deuda.id, status="created")
+            )
+
+        deudas_db = DeudaPorPagar.query.order_by(
+            DeudaPorPagar.fecha.desc(), DeudaPorPagar.id.desc()
+        ).all()
+        ids = [d.id for d in deudas_db]
+        pagos_map = {}
+        if ids:
+            for deuda_id, total, ultimo in (
+                db.session.query(
+                    AbonoDeudaPorPagar.deuda_id,
+                    func.coalesce(func.sum(AbonoDeudaPorPagar.monto), 0),
+                    func.max(AbonoDeudaPorPagar.fecha),
+                )
+                .filter(AbonoDeudaPorPagar.deuda_id.in_(ids))
+                .group_by(AbonoDeudaPorPagar.deuda_id)
+                .all()
+            ):
+                pagos_map[deuda_id] = (Decimal(total or 0), ultimo)
+
+        deudas = [
+            _deuda_resumen(d, *pagos_map.get(d.id, (Decimal("0"), None)))
+            for d in deudas_db
+        ]
+        activas = [d for d in deudas if not d["pagada"]]
+        # Primero las vencidas, luego por vencimiento más cercano.
+        activas.sort(
+            key=lambda d: (
+                -d["dias_vencido"],
+                d["fecha_vencimiento"] is None,
+                d["fecha_vencimiento"] or d["fecha"],
+            )
+        )
+        pagadas = [d for d in deudas if d["pagada"]]
+        vencidas = [d for d in activas if d["dias_vencido"]]
+        pronto = [d for d in activas if d["vence_pronto"]]
+        mensaje = DEUDA_MENSAJES.get((request.args.get("status") or "").strip())
+        return render_template(
+            "deudas.html",
+            user=session["user"],
+            activas=activas,
+            pagadas=pagadas,
+            total_pendiente=sum((d["saldo"] for d in activas), Decimal("0")),
+            total_vencido=sum((d["saldo"] for d in vencidas), Decimal("0")),
+            vencidas=len(vencidas),
+            total_pronto=sum((d["saldo"] for d in pronto), Decimal("0")),
+            pronto=len(pronto),
+            total_pagado=sum((d["pagado_monto"] for d in deudas), Decimal("0")),
+            dias_pronto=DEUDA_DIAS_PRONTO,
+            hoy=_prestamo_hoy(),
+            mensaje=mensaje,
+            abrir_nuevo=request.args.get("nuevo") == "1",
+        )
+
+    @app.get("/deudas/<int:deuda_id>")
+    @admin_required
+    def deuda_por_pagar_detalle(deuda_id):
+        deuda = DeudaPorPagar.query.get_or_404(deuda_id)
+        pagos = (
+            AbonoDeudaPorPagar.query.filter_by(deuda_id=deuda.id)
+            .order_by(AbonoDeudaPorPagar.fecha.desc(), AbonoDeudaPorPagar.id.desc())
+            .all()
+        )
+        pagado = sum((a.monto or Decimal("0") for a in pagos), Decimal("0"))
+        mensaje = DEUDA_MENSAJES.get((request.args.get("status") or "").strip())
+        return render_template(
+            "deuda_detalle.html",
+            user=session["user"],
+            d=_deuda_resumen(deuda, pagado, pagos[0].fecha if pagos else None),
+            pagos=pagos,
+            hoy=_prestamo_hoy(),
+            mensaje=mensaje,
+        )
+
+    @app.post("/deudas/<int:deuda_id>/pagos")
+    @admin_required
+    def registrar_pago_deuda(deuda_id):
+        deuda = DeudaPorPagar.query.get_or_404(deuda_id)
+        saldo = (deuda.monto or Decimal("0")) - _deuda_pagado(deuda.id)
+        monto = _prestamo_decimal(request.form.get("monto"))
+        fecha = _prestamo_fecha(request.form.get("fecha")) or _prestamo_hoy()
+        if monto is None or monto <= 0 or monto > saldo:
+            return redirect(url_for(
+                "deuda_por_pagar_detalle", deuda_id=deuda.id, status="invalid_amount"
+            ))
+        try:
+            db.session.add(AbonoDeudaPorPagar(
+                deuda_id=deuda.id,
+                monto=monto,
+                fecha=fecha,
+                nota=(request.form.get("nota") or "").strip()[:255] or None,
+                creado=datetime.utcnow(),
+            ))
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for(
+                "deuda_por_pagar_detalle", deuda_id=deuda.id, status="error"
+            ))
+        return redirect(url_for(
+            "deuda_por_pagar_detalle", deuda_id=deuda.id, status="payment"
+        ))
+
+    @app.post("/deudas/<int:deuda_id>/pagos/<int:pago_id>/delete")
+    @admin_required
+    def eliminar_pago_deuda(deuda_id, pago_id):
+        deuda = DeudaPorPagar.query.get_or_404(deuda_id)
+        pago = AbonoDeudaPorPagar.query.filter_by(
+            id=pago_id, deuda_id=deuda.id
+        ).first_or_404()
+        try:
+            db.session.delete(pago)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for(
+                "deuda_por_pagar_detalle", deuda_id=deuda.id, status="error"
+            ))
+        return redirect(url_for(
+            "deuda_por_pagar_detalle", deuda_id=deuda.id, status="payment_deleted"
+        ))
+
+    @app.post("/deudas/<int:deuda_id>/edit")
+    @admin_required
+    def editar_deuda(deuda_id):
+        deuda = DeudaPorPagar.query.get_or_404(deuda_id)
+        datos = _deuda_form_datos(request.form)
+        if not datos:
+            return redirect(url_for(
+                "deuda_por_pagar_detalle", deuda_id=deuda.id, status="invalid"
+            ))
+        if datos["monto"] < _deuda_pagado(deuda.id):
+            return redirect(url_for(
+                "deuda_por_pagar_detalle", deuda_id=deuda.id, status="amount_below_paid"
+            ))
+        try:
+            for campo, valor in datos.items():
+                setattr(deuda, campo, valor)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for(
+                "deuda_por_pagar_detalle", deuda_id=deuda.id, status="error"
+            ))
+        return redirect(url_for(
+            "deuda_por_pagar_detalle", deuda_id=deuda.id, status="updated"
+        ))
+
+    @app.post("/deudas/<int:deuda_id>/delete")
+    @admin_required
+    def eliminar_deuda(deuda_id):
+        deuda = DeudaPorPagar.query.get_or_404(deuda_id)
+        try:
+            AbonoDeudaPorPagar.query.filter_by(deuda_id=deuda.id).delete(
+                synchronize_session=False
+            )
+            db.session.delete(deuda)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for(
+                "deuda_por_pagar_detalle", deuda_id=deuda.id, status="error"
+            ))
+        return redirect(url_for("deudas_por_pagar", status="deleted"))
 
     @app.get("/receipts/<path:filename>")
     def receipt_file(filename):

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Deudas por pagar | Invagro{% endblock %}
+{% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/deudas.css?v=20261213" />{% endblock %}
+{% macro money(v) %}L {{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+{% macro tarjeta(d) %}
+  <a class="loan-card debt-card{% if d.dias_vencido %} is-late{% elif d.vence_pronto %} is-soon{% elif d.pagada %} is-paid{% endif %}" href="{{ url_for('deuda_por_pagar_detalle', deuda_id=d.id) }}" data-loan-row data-search="{{ d.acreedor }} {{ d.concepto or '' }} {{ d.telefono or '' }} {{ d.nota or '' }}">
+    <div class="loan-card-top">
+      <div class="loan-card-name"><strong>{{ d.acreedor }}</strong><small>{% if d.concepto %}{{ d.concepto }} · {% endif %}{{ d.fecha.strftime('%d/%m/%Y') }}</small></div>
+      <div class="loan-card-amount">{% if d.pagada %}<span class="loan-tag paid">Pagada</span><small>{{ money(d.monto) }}</small>{% else %}<strong>{{ money(d.saldo) }}</strong><small>de {{ money(d.monto) }}</small>{% endif %}</div>
+    </div>
+    <div class="loan-progress" aria-hidden="true"><i style="width: {{ '%.1f'|format(d.porcentaje) }}%"></i></div>
+    <div class="loan-card-meta">
+      <span>Pagado {{ money(d.pagado_monto) }}</span>
+      {% if d.pagada %}<span>Último pago {{ d.ultimo_pago.strftime('%d/%m/%Y') if d.ultimo_pago else '-' }}</span>
+      {% elif d.dias_vencido %}<span class="loan-tag late">Vencida hace {{ d.dias_vencido }} d</span>
+      {% elif d.vence_pronto %}<span class="loan-tag soon">{% if d.dias_para_vencer == 0 %}Vence hoy{% elif d.dias_para_vencer == 1 %}Vence mañana{% else %}Vence en {{ d.dias_para_vencer }} d{% endif %}</span>
+      {% elif d.fecha_vencimiento %}<span>Vence {{ d.fecha_vencimiento.strftime('%d/%m/%Y') }}</span>
+      {% else %}<span>Sin vencimiento</span>{% endif %}
+    </div>
+  </a>
+{% endmacro %}
+{% block content %}
+<div class="dashboard-container"><div class="main-content">
+  <div class="topbar"><div class="topbar-left"><h2>Deudas por pagar</h2></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
+  <main class="content-area loan-page debt-page">
+    <p class="loan-private-note">🔒 Solo administradores. Control de lo que debes y tus pagos; no toca inventario, compras, ventas ni reportes.</p>
+    {% if mensaje %}<div class="{{ 'form-error' if mensaje[1] else 'form-success' }}">{{ mensaje[0] }}</div>{% endif %}
+
+    <section class="loan-summary debt-summary">
+      <div class="loan-summary-main"><span>Debo</span><strong>{{ money(total_pendiente) }}</strong><small>{{ activas|length }} {{ 'deuda pendiente' if activas|length == 1 else 'deudas pendientes' }}</small></div>
+      <div class="{{ 'is-late' if vencidas else '' }}"><span>Vencido</span><strong>{{ money(total_vencido) }}</strong><small>{{ vencidas }} {{ 'deuda' if vencidas == 1 else 'deudas' }}</small></div>
+      <div class="{{ 'is-soon' if pronto else '' }}"><span>Vence en {{ dias_pronto }} días</span><strong>{{ money(total_pronto) }}</strong><small>{{ pronto }} {{ 'deuda' if pronto == 1 else 'deudas' }}</small></div>
+      <div><span>Total pagado</span><strong>{{ money(total_pagado) }}</strong></div>
+    </section>
+
+    <details class="loan-new"{% if abrir_nuevo or (not activas and not pagadas) %} open{% endif %}>
+      <summary><span>+ Nueva deuda</span></summary>
+      <form method="post" action="{{ url_for('deudas_por_pagar') }}" class="loan-form">
+        <label class="loan-span-2"><span>¿A quién le debes?</span><input name="acreedor" maxlength="120" required placeholder="Proveedor, banco, persona…" autocomplete="off"></label>
+        <label class="loan-span-2"><span>Concepto</span><input name="concepto" maxlength="120" placeholder="Opcional: tarjeta, alquiler, mercadería…" list="debt-conceptos"></label>
+        <label><span>Monto (L)</span><input name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00"></label>
+        <label><span>Teléfono</span><input name="telefono" type="tel" maxlength="30" placeholder="Opcional"></label>
+        <label><span>Fecha</span><input name="fecha" type="date" value="{{ hoy.isoformat() }}" required></label>
+        <label><span>Vence</span><input name="fecha_vencimiento" type="date"></label>
+        <label class="loan-span-2"><span>Nota</span><input name="nota" maxlength="500" placeholder="Opcional: número de factura, cuenta, acuerdo…"></label>
+        <button class="primary-button loan-span-2" type="submit">Guardar deuda</button>
+      </form>
+      <datalist id="debt-conceptos">
+        <option value="Proveedor"><option value="Tarjeta de crédito"><option value="Préstamo bancario"><option value="Alquiler"><option value="Servicios"><option value="Impuestos"><option value="Planilla">
+      </datalist>
+    </details>
+
+    {% if activas or pagadas %}
+      <input id="loan-search" class="loan-search" type="search" placeholder="Buscar por acreedor, concepto o nota">
+    {% endif %}
+
+    <section class="loan-section">
+      <h3>Pendientes <small>{{ activas|length }}</small></h3>
+      <div class="loan-list">
+        {% for d in activas %}{{ tarjeta(d) }}{% else %}<p class="loan-empty">No tienes deudas pendientes.</p>{% endfor %}
+      </div>
+    </section>
+
+    {% if pagadas %}
+      <details class="loan-section loan-paid-section">
+        <summary><h3>Pagadas <small>{{ pagadas|length }}</small></h3></summary>
+        <div class="loan-list">{% for d in pagadas %}{{ tarjeta(d) }}{% endfor %}</div>
+      </details>
+    {% endif %}
+  </main>
+</div></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const q = document.getElementById("loan-search");
+  if (!q) return;
+  const norm = (v) => (v || "").toLocaleLowerCase("es-HN").normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const rows = [...document.querySelectorAll("[data-loan-row]")];
+  q.addEventListener("input", () => {
+    const term = norm(q.value.trim());
+    rows.forEach((r) => { r.hidden = Boolean(term) && !norm(r.dataset.search).includes(term); });
+    if (term) document.querySelectorAll(".loan-paid-section").forEach((d) => { d.open = true; });
+  });
+});
+</script>
+{% endblock %}

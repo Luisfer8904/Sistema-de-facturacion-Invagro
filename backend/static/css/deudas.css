@@ -1,0 +1,17 @@
+/* Deudas por pagar: reutiliza prestamos.css y añade el estado "vence pronto". */
+.debt-summary{grid-template-columns:1.4fr 1fr 1fr 1fr}
+.debt-summary>div:not(.loan-summary-main) small{color:#7e8d85}
+.debt-summary .is-late{border-color:#f3c9c9;background:#fff6f6}
+.debt-summary .is-late strong{color:#b42f2f}
+.debt-summary .is-soon{border-color:#f2dcb3;background:#fffaf0}
+.debt-summary .is-soon strong{color:#a15c00}
+.loan-tag.soon{background:#fff1d6;color:#9a5800}
+.debt-card{border-left-color:#9fb8ab}
+.debt-card.is-soon{border-left-color:#e0952b}
+.debt-card.is-late{border-left-color:#d64545}
+.debt-card.is-paid{border-left-color:#2e8b57}
+.loan-hero.is-soon{background:linear-gradient(135deg,#8a5a12,#c08422)}
+@media (max-width:720px){
+  .debt-summary{grid-template-columns:1fr 1fr}
+  .debt-summary .loan-summary-main,.debt-summary>div:last-child{grid-column:1/-1}
+}
