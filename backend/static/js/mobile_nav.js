@@ -233,11 +233,19 @@
     }
   }
 
-  // Al entrar desde el login en celular, abrir el Inicio en vez del Dashboard.
+  // En celular la app siempre abre en el Inicio (menú de botones).
+  // Solo se muestra el Dashboard cuando se llega a él desde dentro de
+  // la app (por ejemplo, tocando su botón en el Inicio).
+  function cameFromInsideApp() {
+    var ref = document.referrer || "";
+    if (ref.indexOf(window.location.origin + "/") !== 0) return false;
+    var path = ref.slice(window.location.origin.length).split(/[?#]/)[0];
+    return !(path === "/" || path === "" || path === "/login" || path === "/logout" || path === "/dashboard");
+  }
   if (
     window.location.pathname === "/dashboard" &&
     phoneMedia.matches &&
-    /\/login(\?|$)/.test(document.referrer || "")
+    !cameFromInsideApp()
   ) {
     window.location.replace(HOME_URL);
   }
