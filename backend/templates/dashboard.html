@@ -126,10 +126,17 @@
                 <small>{{ "{:,}".format(cobros_personales_pendientes or 0) }} cuentas activas</small>
               </div>
               {% if prestamos_dash %}
-              <a class="metric" href="/prestamos" style="grid-column:1/-1;color:inherit;text-decoration:none">
+              <a class="metric" href="/prestamos" style="{% if not deudas_dash %}grid-column:1/-1;{% endif %}color:inherit;text-decoration:none">
                 <span>🤝 Préstamos personales</span>
                 <strong>L {{ "{:,.2f}".format(prestamos_dash.pendiente) }}</strong>
                 <small>{{ prestamos_dash.activos }} activos{% if prestamos_dash.vencidos %} · {{ prestamos_dash.vencidos }} vencidos{% endif %}&nbsp;· fuera del total</small>
+              </a>
+              {% endif %}
+              {% if deudas_dash %}
+              <a class="metric" href="/deudas" style="{% if not prestamos_dash %}grid-column:1/-1;{% endif %}color:inherit;text-decoration:none">
+                <span>📌 Deudas por pagar</span>
+                <strong>L {{ "{:,.2f}".format(deudas_dash.pendiente) }}</strong>
+                <small>{{ deudas_dash.activas }} pendiente{{ 's' if deudas_dash.activas != 1 }}{% if deudas_dash.vencidas %} · <b style="color:#ffb4b4">{{ deudas_dash.vencidas }} vencida{{ 's' if deudas_dash.vencidas != 1 }}</b>{% elif deudas_dash.pronto %} · <b style="color:#ffd88a">{{ deudas_dash.pronto }} vence{{ 'n' if deudas_dash.pronto != 1 }} pronto</b>{% endif %}&nbsp;· fuera del total</small>
               </a>
               {% endif %}
             </div>

@@ -4721,6 +4721,7 @@ def create_app():
             sales_month_change=sales_month_change,
             top_product_series=top_product_series,
             prestamos_dash=_prestamos_dashboard(),
+            deudas_dash=_deudas_dashboard(),
         )
 
     @app.get("/dashboard-aves")
@@ -8317,6 +8318,42 @@ def create_app():
             and dias_para_vencer <= DEUDA_DIAS_PRONTO,
             "dias_para_vencer": dias_para_vencer,
             "ultimo_pago": ultimo_pago,
+        }
+
+    def _deudas_dashboard():
+        """Resumen de deudas por pagar para el dashboard (no suma al total)."""
+        if not current_user_is_admin():
+            return None
+        try:
+            deudas_db = DeudaPorPagar.query.all()
+            ids = [d.id for d in deudas_db]
+            pagos_map = {}
+            if ids:
+                for deuda_id, total in (
+                    db.session.query(
+                        AbonoDeudaPorPagar.deuda_id,
+                        func.coalesce(func.sum(AbonoDeudaPorPagar.monto), 0),
+                    )
+                    .filter(AbonoDeudaPorPagar.deuda_id.in_(ids))
+                    .group_by(AbonoDeudaPorPagar.deuda_id)
+                    .all()
+                ):
+                    pagos_map[deuda_id] = Decimal(total or 0)
+        except SQLAlchemyError:
+            db.session.rollback()
+            return None
+        activas = [
+            r for r in (
+                _deuda_resumen(d, pagos_map.get(d.id, Decimal("0")))
+                for d in deudas_db
+            )
+            if not r["pagada"]
+        ]
+        return {
+            "activas": len(activas),
+            "pendiente": sum((d["saldo"] for d in activas), Decimal("0")),
+            "vencidas": sum(1 for d in activas if d["dias_vencido"]),
+            "pronto": sum(1 for d in activas if d["vence_pronto"]),
         }
 
     def _deuda_form_datos(form):
