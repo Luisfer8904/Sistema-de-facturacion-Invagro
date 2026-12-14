@@ -4,7 +4,7 @@
   "short_name": "Invagro",
   "description": "Facturación, cobros y reportes de Invagro.",
   "lang": "es",
-  "start_url": "/dashboard?source=app",
+  "start_url": "/inicio?source=app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

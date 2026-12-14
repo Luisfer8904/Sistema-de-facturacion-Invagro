@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Inicio | Invagro{% endblock %}
+{% block body_class %}page dashboard-page mobile-home-page{% endblock %}
+{% block content %}
+<div class="dashboard-container"><div class="main-content">
+  <div class="topbar"><div class="topbar-left"><h2>Inicio</h2></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
+  <main class="content-area mobile-home">
+    <p class="mobile-home-hello">Hola, <strong>{{ user }}</strong> 👋 ¿Qué quieres hacer?</p>
+    <div class="mobile-home-grid" id="mobileHomeGrid" aria-label="Secciones"></div>
+  </main>
+</div></div>
+{% endblock %}

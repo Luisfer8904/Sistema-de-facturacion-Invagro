@@ -62,6 +62,9 @@
       topbar.insertBefore(btn, topbar.firstChild);
     }
 
+    // ----- 1b) Celular: botones "Atrás" e "Inicio" en el topbar -----
+    if (document.querySelector(".app-sidebar")) addPhoneTopbarNav(topbar);
+
     // ----- 2) Crear backdrop (capa oscura detrás del drawer) -----
     var backdrop = document.createElement("div");
     backdrop.className = "mobile-sidebar-backdrop";
@@ -115,6 +118,134 @@
     document.addEventListener("DOMContentLoaded", init);
   } else {
     init();
+  }
+
+  // ============================================================
+  // Celular (≤ 720px): pantalla de Inicio con botones grandes y
+  // botones "Atrás" / "Inicio" en la barra superior.
+  // Los botones de Inicio se copian del menú lateral, así cada
+  // rol ve exactamente lo mismo que tiene permitido en el menú.
+  // ============================================================
+  var HOME_URL = "/inicio";
+  var phoneMedia = window.matchMedia("(max-width: 720px)");
+  var isHomePage = window.location.pathname === HOME_URL;
+
+  function goBack() {
+    var ref = document.referrer || "";
+    var sameOrigin = ref.indexOf(window.location.origin + "/") === 0;
+    var fromLogin = /\/(login|logout)(\?|$)/.test(ref);
+    if (sameOrigin && !fromLogin && window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.location.href = HOME_URL;
+    }
+  }
+
+  function addPhoneTopbarNav(topbar) {
+    if (topbar.querySelector(".phone-topbar-nav")) return;
+    var wrap = document.createElement("div");
+    wrap.className = "phone-topbar-nav";
+    if (!isHomePage) {
+      var back = document.createElement("button");
+      back.type = "button";
+      back.className = "phone-nav-btn phone-back-btn";
+      back.setAttribute("aria-label", "Atrás");
+      back.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" ' +
+        'stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>' +
+        "<span>Atrás</span>";
+      back.addEventListener("click", goBack);
+      wrap.appendChild(back);
+
+      var home = document.createElement("a");
+      home.className = "phone-nav-btn phone-home-btn";
+      home.href = HOME_URL;
+      home.setAttribute("aria-label", "Inicio");
+      home.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+        'stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/>' +
+        '<rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/>' +
+        '<rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>';
+      wrap.appendChild(home);
+    }
+    var left = topbar.querySelector(".topbar-left");
+    if (left) left.insertBefore(wrap, left.firstChild);
+    else topbar.insertBefore(wrap, topbar.firstChild);
+  }
+
+  var HOME_EMOJI = { "/usuarios": "👤" };
+
+  function homeTile(link, extraClass) {
+    var href = link.getAttribute("href");
+    var text = link.querySelector(".nav-text");
+    var label = (text ? text.textContent : link.textContent || "").trim();
+    if (!href || !label) return null;
+    var emojiEl = link.querySelector(".app-nav-emoji");
+    var emoji = emojiEl ? emojiEl.textContent.trim() : (HOME_EMOJI[href] || "•");
+    var a = document.createElement("a");
+    a.className = "mobile-home-tile" + (extraClass ? " " + extraClass : "");
+    a.href = href;
+    a.innerHTML = '<span class="mobile-home-emoji" aria-hidden="true"></span><span class="mobile-home-label"></span>';
+    a.firstChild.textContent = emoji;
+    a.lastChild.textContent = label;
+    return a;
+  }
+
+  function buildHomeGrid() {
+    var grid = document.getElementById("mobileHomeGrid");
+    var nav = document.querySelector(".app-sidebar .app-sidebar-nav");
+    if (!grid || !nav || grid.childElementCount) return;
+    var section = null;
+    function newSection(title) {
+      var box = document.createElement("section");
+      box.className = "mobile-home-section";
+      if (title) {
+        var h = document.createElement("h3");
+        h.textContent = title;
+        box.appendChild(h);
+      }
+      var tiles = document.createElement("div");
+      tiles.className = "mobile-home-tiles";
+      box.appendChild(tiles);
+      grid.appendChild(box);
+      section = tiles;
+    }
+    for (var i = 0; i < nav.children.length; i++) {
+      var el = nav.children[i];
+      if (el.classList.contains("app-nav-section")) {
+        newSection(el.textContent.trim());
+        continue;
+      }
+      if (el.tagName !== "A") continue;
+      if (el.classList.contains("sidebar-new-sale")) {
+        var big = homeTile(el, "is-primary");
+        if (big) grid.appendChild(big);
+        continue;
+      }
+      if (!section) newSection("");
+      var tile = homeTile(el);
+      if (tile) section.appendChild(tile);
+    }
+    var logout = document.querySelector('.app-sidebar-footer a[href="/logout"]');
+    if (logout) {
+      var out = homeTile(logout, "is-logout");
+      if (out) grid.appendChild(out);
+    }
+  }
+
+  // Al entrar desde el login en celular, abrir el Inicio en vez del Dashboard.
+  if (
+    window.location.pathname === "/dashboard" &&
+    phoneMedia.matches &&
+    /\/login(\?|$)/.test(document.referrer || "")
+  ) {
+    window.location.replace(HOME_URL);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", buildHomeGrid);
+  } else {
+    buildHomeGrid();
   }
 
   // ============================================================

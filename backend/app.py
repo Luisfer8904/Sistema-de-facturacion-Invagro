@@ -4265,6 +4265,15 @@ def create_app():
             today=datetime.utcnow().date(),
         )
 
+    @app.get("/inicio")
+    @login_required
+    def inicio_movil():
+        """Menú principal para celular: botones grandes a cada sección.
+
+        Los botones se arman en el navegador a partir del menú lateral
+        (mobile_nav.js), así respetan los mismos permisos por rol."""
+        return render_template("inicio.html", user=session.get("user"))
+
     @app.get("/dashboard")
     @login_required
     def dashboard():
