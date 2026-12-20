@@ -9987,3 +9987,53 @@ a.cd-item-main { color: inherit; text-decoration: none; }
 .ganaderia-login-install { margin-top: 14px; }
 .ganaderia-login-install:empty { display: none; }
 .ganaderia-modal [hidden] { display: none !important; }
+
+/* ===== Ganadería: panel del propietario y fincas múltiples ===== */
+.ganaderia-owner-hero { padding: clamp(22px, 4vw, 40px); color: #fff; background: linear-gradient(120deg,#173d2f,#2f654f); border-radius: 10px; }
+.ganaderia-owner-hero h2 { margin: 8px 0 6px; color: #fff; font-size: clamp(1.6rem, 4vw, 2.4rem); }
+.ganaderia-owner-hero p { margin: 0; color: #dbe7e0; }
+.ganaderia-owner-farms { margin-top: 16px; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.ganaderia-owner-farms a { flex: 0 0 auto; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; color: #e7efe9; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); border-radius: 999px; font-weight: 800; font-size: .85rem; text-decoration: none; }
+.ganaderia-owner-farms a.active { color: #173d2f; background: #f3bd61; border-color: #f3bd61; }
+.ganaderia-owner-actions { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; }
+.ganaderia-owner-actions a { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; padding: 0 18px; text-decoration: none; }
+.ganaderia-owner-kpis { margin-top: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ganaderia-owner-kpis a { padding: 16px; display: grid; gap: 4px; color: #1d382c; background: #fff; border: 1px solid #dfe6e1; border-radius: 10px; text-decoration: none; }
+.ganaderia-owner-kpis small { color: #78867e; font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.ganaderia-owner-kpis strong { font-size: 1.7rem; line-height: 1.1; }
+.ganaderia-owner-kpis span { color: #6f7e76; font-size: .78rem; }
+.ganaderia-owner-kpis a.alert { border-color: #f1c9cd; background: #fff7f7; }
+.ganaderia-owner-kpis a.alert strong { color: #a33c43; }
+.ganaderia-owner-grid { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.ganaderia-owner-wide { grid-column: 1 / -1; }
+.ganaderia-owner-grid .ganaderia-overdue-panel { grid-column: auto; }
+.ganaderia-owner-categories { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ganaderia-owner-categories > div:not(.ganaderia-dashboard-empty) { padding: 12px; display: flex; justify-content: space-between; align-items: center; background: #f6f9f7; border-radius: 8px; }
+.ganaderia-owner-categories span { color: #53635a; font-weight: 700; font-size: .85rem; }
+.ganaderia-owner-categories b { color: #173d2f; font-size: 1.15rem; }
+.ganaderia-owner-categories .ganaderia-dashboard-empty { grid-column: 1 / -1; }
+.ganaderia-owner-note { margin: 10px 0 0; color: #8a978f; font-size: .72rem; }
+.ganaderia-owner-paddocks { display: grid; }
+.ganaderia-owner-paddocks a { min-height: 58px; padding: 10px 0; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; color: #26372f; border-top: 1px solid #e7ece8; text-decoration: none; }
+.ganaderia-owner-paddocks a > div { display: grid; gap: 2px; }
+.ganaderia-owner-paddocks small { color: #7b8981; }
+.ganaderia-owner-paddocks span { color: #4a5d53; font-size: .82rem; font-weight: 800; }
+.ganaderia-owner-paddocks i { grid-column: 1 / -1; height: 6px; background: linear-gradient(90deg, #2f654f var(--ocupacion), #e7ece8 var(--ocupacion)); border-radius: 999px; }
+.ganaderia-user-farms { color: #2f654f !important; font-weight: 700; }
+.ganaderia-farm-checks { margin: 0; padding: 12px; display: grid; gap: 8px; border: 1px solid #cfd9d2; border-radius: 8px; }
+.ganaderia-farm-checks legend { padding: 0 6px; color: #46564d; font-size: .82rem; font-weight: 800; }
+.ganaderia-farm-checks label { display: flex !important; align-items: center; gap: 10px; min-height: 40px; font-weight: 700; }
+.ganaderia-farm-checks input { width: 20px !important; height: 20px; min-height: 0 !important; }
+.ganaderia-create-user fieldset[hidden] { display: none !important; }
+.ganaderia-access-help { grid-column: 1 / -1; margin: 0; color: #6f7e76; font-size: .8rem; }
+.ganaderia-access-wide { grid-column: 1 / -1; }
+@media (max-width: 980px) {
+  .ganaderia-owner-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .ganaderia-owner-kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ganaderia-owner-kpis a { padding: 12px; }
+  .ganaderia-owner-kpis strong { font-size: 1.4rem; }
+  .ganaderia-owner-actions a { flex: 1 1 100%; }
+  .ganaderia-access-form form { grid-template-columns: 1fr; }
+}

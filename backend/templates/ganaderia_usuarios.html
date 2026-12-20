@@ -20,14 +20,16 @@
             {% if created %}<div class="ganaderia-success">Usuario creado correctamente.</div>{% endif %}
             {% if password_reset %}<div class="ganaderia-success">Contraseña de {{ password_reset }} actualizada. Compártela con la persona por un medio seguro.</div>{% endif %}
             {% if action_error %}<div class="form-error">{{ action_error }}</div>{% endif %}
+            {% if farms_saved %}<div class="ganaderia-success">Fincas de {{ farms_saved }} actualizadas.</div>{% endif %}
             <div class="ganaderia-user-table">
               {% for item in users %}
                 <article class="ganaderia-user-row{% if not item.activo %} inactive{% endif %}">
                   <div class="ganaderia-avatar">{{ item.nombre_completo[:1]|upper }}</div>
-                  <div><strong>{{ item.nombre_completo }}</strong><span>{{ item.email }}{% if veterinarian_profiles.get(item.id) and veterinarian_profiles[item.id].numero_colegiado %} · Colegiado {{ veterinarian_profiles[item.id].numero_colegiado }}{% endif %}</span></div>
+                  <div><strong>{{ item.nombre_completo }}</strong><span>{{ item.email }}{% if veterinarian_profiles.get(item.id) and veterinarian_profiles[item.id].numero_colegiado %} · Colegiado {{ veterinarian_profiles[item.id].numero_colegiado }}{% endif %}</span>{% if item.rol == "finca" %}<span class="ganaderia-user-farms">{% set owned = owner_farm_ids.get(item.id, []) %}{% if owned %}{% for farm_id in owned %}{{ farm_names.get(farm_id, "Finca") }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Sin finca asignada{% endif %}</span>{% endif %}</div>
                   <span class="ganaderia-role">{{ "Superadmin" if item.rol == "superadmin" else ("Veterinario" if item.rol == "veterinario" else "Finca") }}</span>
                   <span class="ganaderia-status {{ 'active' if item.activo else 'inactive' }}">{{ "Activo" if item.activo else "Inactivo" }}</span>
                   <div class="ganaderia-user-actions">
+                    {% if item.rol == "finca" %}<button type="button" class="ganaderia-text-button neutral" data-user-id="{{ item.id }}" data-user-name="{{ item.nombre_completo }}" data-farms="{{ owner_farm_ids.get(item.id, [])|join(',') }}" onclick="openOwnerFarms(this)">Fincas</button>{% endif %}
                     <button type="button" class="ganaderia-text-button neutral" data-user-id="{{ item.id }}" data-user-name="{{ item.nombre_completo }}" onclick="openPasswordReset(this)">Cambiar contraseña</button>
                     {% if item.id != current_user_id and item.rol != "superadmin" %}
                       <form method="post" action="/ganaderia/usuarios/{{ item.id }}/estado">
@@ -53,12 +55,10 @@
                   <option value="finca" {% if form_values.rol == "finca" %}selected{% endif %}>Usuario de finca</option>
                 </select>
               </label>
-              <label id="ganaderiaFarmField">Finca
-                <select name="finca_id">
-                  <option value="">Selecciona una finca</option>
-                  {% for finca in farms %}<option value="{{ finca.id }}" {% if form_values.finca_id|string == finca.id|string %}selected{% endif %}>{{ finca.nombre }}</option>{% endfor %}
-                </select>
-              </label>
+              <fieldset id="ganaderiaFarmField" class="ganaderia-farm-checks">
+                <legend>Fincas que podrá consultar</legend>
+                {% for finca in farms %}<label><input type="checkbox" name="finca_ids" value="{{ finca.id }}" {% if finca.id|string in form_values.finca_ids %}checked{% endif %} /> {{ finca.nombre }}</label>{% else %}<small>Primero registra una finca.</small>{% endfor %}
+              </fieldset>
               <div id="ganaderiaVetFields" class="ganaderia-form-group">
                 <label>Número de colegiado<input type="text" name="numero_colegiado" value="{{ form_values.numero_colegiado }}" /></label>
                 <label>Teléfono<input type="tel" name="telefono" value="{{ form_values.telefono }}" /></label>
@@ -81,7 +81,27 @@
       <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('passwordResetDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar contraseña</button></div>
     </form>
   </dialog>
+  <dialog class="ganaderia-modal" id="ownerFarmsDialog">
+    <div class="ganaderia-modal-header"><div><span>PROPIETARIO</span><h2 id="ownerFarmsTitle">Fincas</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('ownerFarmsDialog').close()">×</button></div>
+    <form class="ganaderia-animal-modal-form" id="ownerFarmsForm" method="post">
+      <fieldset class="ganaderia-farm-checks ganaderia-full-field">
+        <legend>Marca todas las fincas de este propietario</legend>
+        {% for finca in all_farms %}<label><input type="checkbox" name="finca_ids" value="{{ finca.id }}" /> {{ finca.nombre }}{% if not finca.activa %} (inactiva){% endif %}</label>{% endfor %}
+      </fieldset>
+      <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('ownerFarmsDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar fincas</button></div>
+    </form>
+  </dialog>
   <script>
+    function openOwnerFarms(button) {
+      const dialog = document.getElementById("ownerFarmsDialog");
+      const form = document.getElementById("ownerFarmsForm");
+      const owned = (button.dataset.farms || "").split(",").filter(Boolean);
+      document.getElementById("ownerFarmsTitle").textContent = "Fincas de " + button.dataset.userName;
+      form.action = "/ganaderia/usuarios/" + button.dataset.userId + "/fincas";
+      form.querySelectorAll("input[name=finca_ids]").forEach(function (box) { box.checked = owned.includes(box.value); });
+      dialog.showModal();
+    }
+    document.getElementById("ownerFarmsDialog").addEventListener("click", function (event) { if (event.target === this) this.close(); });
     function openPasswordReset(button) {
       const dialog = document.getElementById("passwordResetDialog");
       document.getElementById("passwordResetTitle").textContent = "Contraseña de " + button.dataset.userName;

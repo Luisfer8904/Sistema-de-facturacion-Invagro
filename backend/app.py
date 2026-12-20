@@ -2919,6 +2919,90 @@ def create_app():
 
         return render_template("login.html", portal=portal_target)
 
+    def ganaderia_farm_overview(finca, today):
+        """Resumen productivo de una finca para el panel del propietario."""
+        animals = GanaderiaAnimal.query.filter_by(finca_id=finca.id, estado="activo").all()
+        categories = {"vacas": 0, "novillas": 0, "terneras": 0, "toros": 0, "novillos": 0, "terneros": 0, "sin_edad": 0}
+        for animal in animals:
+            if not animal.fecha_nacimiento:
+                categories["sin_edad"] += 1
+                continue
+            months = (today.year - animal.fecha_nacimiento.year) * 12 + (today.month - animal.fecha_nacimiento.month)
+            if animal.sexo == "hembra":
+                key = "terneras" if months < 12 else ("novillas" if months < 24 else "vacas")
+            else:
+                key = "terneros" if months < 12 else ("novillos" if months < 24 else "toros")
+            categories[key] += 1
+        pending = ganaderia_pending_followups([finca.id])
+        animal_ids = {animal.id for animal in animals}
+        births = [item for item in pending if ganaderia_is_birth_followup(item) and item.animal_id in animal_ids]
+        pregnant_ids = {
+            item.animal_id for item in births
+            if item.tipo == "palpacion"
+        }
+        served_ids = {item.animal_id for item in births} - pregnant_ids
+        overdue = [item for item in pending if item.proxima_fecha < today]
+        upcoming = [item for item in pending if today <= item.proxima_fecha <= today + timedelta(days=30)]
+        weights = [float(animal.peso_actual) for animal in animals if animal.peso_actual is not None]
+        year_start = today.replace(month=1, day=1)
+        births_this_year = GanaderiaActividad.query.filter(
+            GanaderiaActividad.finca_id == finca.id,
+            GanaderiaActividad.tipo == "parto",
+            GanaderiaActividad.fecha >= year_start,
+        ).count()
+        last_weighing = (
+            GanaderiaActividad.query.filter_by(finca_id=finca.id, tipo="pesaje")
+            .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
+            .first()
+        )
+        paddocks = (
+            GanaderiaPotrero.query.filter_by(finca_id=finca.id, activo=True)
+            .order_by(GanaderiaPotrero.nombre.asc())
+            .all()
+        )
+        paddock_counts = {}
+        for animal in animals:
+            if animal.potrero_id:
+                paddock_counts[animal.potrero_id] = paddock_counts.get(animal.potrero_id, 0) + 1
+        recent = (
+            GanaderiaActividad.query.filter_by(finca_id=finca.id)
+            .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
+            .limit(5)
+            .all()
+        )
+        names = {
+            animal_id: (name or code)
+            for animal_id, name, code in db.session.query(
+                GanaderiaAnimal.id, GanaderiaAnimal.nombre, GanaderiaAnimal.codigo
+            ).filter(GanaderiaAnimal.finca_id == finca.id).all()
+        }
+        females_adult = categories["vacas"] + categories["novillas"]
+        return {
+            "finca": finca,
+            "animals_total": len(animals),
+            "females": sum(1 for animal in animals if animal.sexo == "hembra"),
+            "males": sum(1 for animal in animals if animal.sexo != "hembra"),
+            "categories": categories,
+            "pregnant": len(pregnant_ids),
+            "served": len(served_ids),
+            "pregnancy_rate": round(len(pregnant_ids) * 100 / females_adult) if females_adult else None,
+            "births": births[:6],
+            "births_total": len(births),
+            "overdue": overdue[:6],
+            "overdue_total": len(overdue),
+            "upcoming": upcoming[:6],
+            "upcoming_total": len(upcoming),
+            "average_weight": round(sum(weights) / len(weights), 1) if weights else None,
+            "births_this_year": births_this_year,
+            "last_weighing": last_weighing,
+            "paddocks": [
+                {"paddock": paddock, "count": paddock_counts.get(paddock.id, 0)}
+                for paddock in paddocks
+            ],
+            "recent": recent,
+            "names": names,
+        }
+
     @app.get("/ganaderia/dashboard")
     @ganaderia_login_required
     def ganaderia_dashboard():
@@ -2990,6 +3074,11 @@ def create_app():
             )
 
         farms_by_id = {farm.id: farm for farm in farms}
+        overview = None
+        if current.rol == "finca" and farms:
+            selected_id = request.args.get("finca", type=int)
+            selected_farm = farms_by_id.get(selected_id) or farms[0]
+            overview = ganaderia_farm_overview(selected_farm, today)
         activity_animal_ids = {
             activity.animal_id
             for activity in [*upcoming_activities, *recent_activities, *overdue_activities[:6]]
@@ -3006,6 +3095,8 @@ def create_app():
         return render_template(
             "ganaderia_dashboard.html",
             current=current,
+            overview=overview,
+            activity_label=ganaderia_activity_label,
             farms=farms,
             farms_total=len(farms),
             veterinarians_total=veterinarians_total,
@@ -3034,7 +3125,7 @@ def create_app():
             "nombre_completo": "",
             "email": "",
             "rol": "veterinario",
-            "finca_id": "",
+            "finca_ids": [],
             "numero_colegiado": "",
             "telefono": "",
             "especialidad": "",
@@ -3044,7 +3135,7 @@ def create_app():
                 "nombre_completo": request.form.get("nombre_completo", "").strip(),
                 "email": request.form.get("email", "").strip().lower(),
                 "rol": request.form.get("rol", "veterinario").strip().lower(),
-                "finca_id": request.form.get("finca_id", "").strip(),
+                "finca_ids": [value for value in request.form.getlist("finca_ids") if value.isdigit()],
                 "numero_colegiado": request.form.get("numero_colegiado", "").strip(),
                 "telefono": request.form.get("telefono", "").strip(),
                 "especialidad": request.form.get("especialidad", "").strip(),
@@ -3066,11 +3157,10 @@ def create_app():
                 func.lower(GanaderiaUser.email) == form_values["email"]
             ).first():
                 error = "Ya existe un usuario con ese correo."
-            elif form_values["rol"] == "finca" and (
-                not form_values["finca_id"].isdigit()
-                or not GanaderiaFinca.query.get(int(form_values["finca_id"]))
-            ):
-                error = "Selecciona la finca que podra consultar este usuario."
+            elif form_values["rol"] == "finca" and not GanaderiaFinca.query.filter(
+                GanaderiaFinca.id.in_([int(value) for value in form_values["finca_ids"]] or [0])
+            ).count():
+                error = "Selecciona al menos una finca que podra consultar este propietario."
             else:
                 try:
                     new_user = GanaderiaUser(
@@ -3094,16 +3184,20 @@ def create_app():
                             )
                         )
                     else:
-                        finca = GanaderiaFinca.query.get(int(form_values["finca_id"]))
-                        if not finca:
-                            raise ValueError("Finca no encontrada")
-                        db.session.add(
-                            GanaderiaFincaUsuario(
-                                user_id=new_user.id,
-                                finca_id=finca.id,
-                                fecha_asignacion=datetime.utcnow(),
+                        farm_ids_selected = {
+                            row[0]
+                            for row in db.session.query(GanaderiaFinca.id)
+                            .filter(GanaderiaFinca.id.in_([int(value) for value in form_values["finca_ids"]]))
+                            .all()
+                        }
+                        for farm_id in farm_ids_selected:
+                            db.session.add(
+                                GanaderiaFincaUsuario(
+                                    user_id=new_user.id,
+                                    finca_id=farm_id,
+                                    fecha_asignacion=datetime.utcnow(),
+                                )
                             )
-                        )
                     db.session.commit()
                     return redirect(url_for("ganaderia_usuarios", created="1"))
                 except SQLAlchemyError:
@@ -3117,6 +3211,10 @@ def create_app():
             profile.user_id: profile
             for profile in GanaderiaVeterinario.query.all()
         }
+        owner_farm_ids = {}
+        for link in GanaderiaFincaUsuario.query.all():
+            owner_farm_ids.setdefault(link.user_id, []).append(link.finca_id)
+        all_farms = GanaderiaFinca.query.order_by(GanaderiaFinca.nombre.asc()).all()
         return render_template(
             "ganaderia_usuarios.html",
             users=users,
@@ -3124,6 +3222,10 @@ def create_app():
             created=request.args.get("created") == "1",
             action_error=request.args.get("error"),
             password_reset=request.args.get("password_reset"),
+            farms_saved=request.args.get("farms_saved"),
+            owner_farm_ids=owner_farm_ids,
+            all_farms=all_farms,
+            farm_names={farm.id: farm.nombre for farm in all_farms},
             form_values=form_values,
             farms=farms,
             veterinarian_profiles=veterinarian_profiles,
@@ -3285,6 +3387,7 @@ def create_app():
             created=request.args.get("created") == "1",
             user_created=request.args.get("user_created") == "1",
             edited=request.args.get("edited") == "1",
+            user_linked=request.args.get("user_linked"),
             error=request.args.get("error"),
             animals_count=animals_count,
             female_count=female_count,
@@ -3306,20 +3409,34 @@ def create_app():
     @app.post("/ganaderia/fincas/<int:finca_id>/usuarios")
     @ganaderia_operador_required
     def ganaderia_finca_crear_usuario(finca_id):
+        """Da acceso a la finca: crea el propietario o, si ya existe, le agrega esta finca."""
         finca = ganaderia_get_accessible_farm_or_404(finca_id)
         name = request.form.get("nombre_completo", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         password2 = request.form.get("password2", "")
+        if not email or "@" not in email:
+            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="Ingresa un correo valido."))
+        existing = GanaderiaUser.query.filter(func.lower(GanaderiaUser.email) == email).first()
+        if existing:
+            if existing.rol != "finca":
+                return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="Ese correo pertenece a un veterinario o administrador, no a un propietario."))
+            if GanaderiaFincaUsuario.query.filter_by(user_id=existing.id, finca_id=finca.id).first():
+                return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error=f"{existing.nombre_completo} ya tiene acceso a esta finca."))
+            try:
+                db.session.add(GanaderiaFincaUsuario(user_id=existing.id, finca_id=finca.id, fecha_asignacion=datetime.utcnow()))
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="No se pudo dar el acceso."))
+            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, user_linked=existing.nombre_completo))
         error = None
-        if not name or not email or "@" not in email:
-            error = "Completa el nombre y un correo valido."
+        if not name:
+            error = "Es un correo nuevo: escribe el nombre del propietario."
         elif len(password) < 8:
-            error = "La contrasena debe tener al menos 8 caracteres."
+            error = "Es un correo nuevo: la contrasena debe tener al menos 8 caracteres."
         elif password != password2:
             error = "Las contrasenas no coinciden."
-        elif GanaderiaUser.query.filter(func.lower(GanaderiaUser.email) == email).first():
-            error = "Ya existe un usuario con ese correo."
         if error:
             return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error=error))
         try:
@@ -3345,6 +3462,44 @@ def create_app():
         except SQLAlchemyError:
             db.session.rollback()
             return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="No se pudo crear el acceso."))
+
+    @app.post("/ganaderia/fincas/<int:finca_id>/usuarios/<int:user_id>/quitar")
+    @ganaderia_operador_required
+    def ganaderia_finca_quitar_usuario(finca_id, user_id):
+        finca = ganaderia_get_accessible_farm_or_404(finca_id)
+        link = GanaderiaFincaUsuario.query.filter_by(user_id=user_id, finca_id=finca.id).first()
+        if link:
+            try:
+                db.session.delete(link)
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="No se pudo quitar el acceso."))
+        return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id))
+
+    @app.post("/ganaderia/usuarios/<int:user_id>/fincas")
+    @ganaderia_superadmin_required
+    def ganaderia_usuario_fincas(user_id):
+        user = GanaderiaUser.query.get_or_404(user_id)
+        if user.rol != "finca":
+            return redirect(url_for("ganaderia_usuarios", error="Solo los propietarios se asignan a fincas desde aqui."))
+        selected = {int(value) for value in request.form.getlist("finca_ids") if value.isdigit()}
+        valid = {row[0] for row in db.session.query(GanaderiaFinca.id).filter(GanaderiaFinca.id.in_(selected)).all()} if selected else set()
+        if not valid:
+            return redirect(url_for("ganaderia_usuarios", error="Selecciona al menos una finca para el propietario."))
+        try:
+            current_links = GanaderiaFincaUsuario.query.filter_by(user_id=user.id).all()
+            for link in current_links:
+                if link.finca_id not in valid:
+                    db.session.delete(link)
+            existing_ids = {link.finca_id for link in current_links}
+            for farm_id in valid - existing_ids:
+                db.session.add(GanaderiaFincaUsuario(user_id=user.id, finca_id=farm_id, fecha_asignacion=datetime.utcnow()))
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("ganaderia_usuarios", error="No se pudieron guardar las fincas."))
+        return redirect(url_for("ganaderia_usuarios", farms_saved=user.nombre_completo))
 
     @app.post("/ganaderia/fincas/<int:finca_id>/veterinarios")
     @ganaderia_superadmin_required

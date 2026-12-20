@@ -16,6 +16,7 @@
         {% if created %}<div class="ganaderia-success">Finca registrada correctamente.</div>{% endif %}
         {% if user_created %}<div class="ganaderia-success">Acceso de finca creado correctamente.</div>{% endif %}
         {% if edited %}<div class="ganaderia-success">Datos de la finca actualizados.</div>{% endif %}
+        {% if user_linked %}<div class="ganaderia-success">{{ user_linked }} ahora también puede ver esta finca con su mismo usuario.</div>{% endif %}
         {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
         <section class="ganaderia-farm-header">
           <div><span class="ganaderia-eyebrow">EXPEDIENTE DE FINCA</span><h2>{{ finca.nombre }}</h2><p>{{ finca.direccion or finca.ubicacion or "Dirección pendiente" }}</p></div>
@@ -58,16 +59,17 @@
           <div class="ganaderia-user-list">
             <div class="ganaderia-panel-heading"><div><span>ACCESOS</span><h2>Usuarios de la finca</h2></div><strong>{{ farm_users|length }}</strong></div>
             {% for farm_user in farm_users %}
-              <div class="ganaderia-person-line"><span class="ganaderia-avatar">{{ farm_user.nombre_completo[:1] }}</span><div><strong>{{ farm_user.nombre_completo }}</strong><small>{{ farm_user.email }}</small></div></div>
+              <div class="ganaderia-person-line"><span class="ganaderia-avatar">{{ farm_user.nombre_completo[:1] }}</span><div><strong>{{ farm_user.nombre_completo }}</strong><small>{{ farm_user.email }}</small></div>{% if current.rol in ["superadmin", "veterinario"] %}<form class="ganaderia-person-action" method="post" action="/ganaderia/fincas/{{ finca.id }}/usuarios/{{ farm_user.id }}/quitar" onsubmit="return confirm('¿Quitar el acceso de {{ farm_user.nombre_completo }} a esta finca? Su usuario seguirá existiendo para sus otras fincas.');"><button class="ganaderia-text-button" type="submit">Quitar</button></form>{% endif %}</div>
             {% else %}<div class="ganaderia-empty-inline">Esta finca todavía no tiene usuarios.</div>{% endfor %}
             {% if current.rol in ["superadmin", "veterinario"] %}
-              <details class="ganaderia-access-form"><summary>Crear acceso para la finca</summary>
+              <details class="ganaderia-access-form"><summary>Dar acceso a un propietario</summary>
                 <form method="post" action="/ganaderia/fincas/{{ finca.id }}/usuarios">
-                  <label>Nombre<input type="text" name="nombre_completo" required /></label>
-                  <label>Correo<input type="email" name="email" required /></label>
-                  <label>Contraseña<input type="password" name="password" minlength="8" required /></label>
-                  <label>Confirmar contraseña<input type="password" name="password2" minlength="8" required /></label>
-                  <button class="ganaderia-primary" type="submit">Crear acceso</button>
+                  <p class="ganaderia-access-help">Si el propietario ya tiene usuario por otra finca, escribe solo su correo: se le agrega esta finca. Si es nuevo, completa todo.</p>
+                  <label class="ganaderia-access-wide">Correo<input type="email" name="email" required autocomplete="off" /></label>
+                  <label class="ganaderia-access-wide">Nombre (solo si es nuevo)<input type="text" name="nombre_completo" /></label>
+                  <label>Contraseña (si es nuevo)<input type="password" name="password" minlength="8" autocomplete="new-password" /></label>
+                  <label>Confirmar contraseña<input type="password" name="password2" minlength="8" autocomplete="new-password" /></label>
+                  <button class="ganaderia-primary" type="submit">Dar acceso</button>
                 </form>
               </details>
             {% endif %}
