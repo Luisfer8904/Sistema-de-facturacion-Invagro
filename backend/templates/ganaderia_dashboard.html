@@ -26,11 +26,6 @@
           <span class="ganaderia-eyebrow">MI FINCA</span>
           <h2>{{ f.nombre }}</h2>
           <p>{{ f.ubicacion or f.direccion or "Ubicación pendiente" }} · {{ today.strftime('%d/%m/%Y') }}</p>
-          {% if farms|length > 1 %}
-            <nav class="ganaderia-owner-farms" aria-label="Cambiar de finca">
-              {% for item in farms %}<a class="{% if item.id == f.id %}active{% endif %}" href="/ganaderia/dashboard?finca={{ item.id }}">{{ item.nombre }}</a>{% endfor %}
-            </nav>
-          {% endif %}
           <div class="ganaderia-owner-actions">
             <a class="ganaderia-primary" href="/ganaderia/fincas/{{ f.id }}/animales">Ver animales</a>
             <a class="ganaderia-hero-secondary" href="/ganaderia/fincas/{{ f.id }}">Expediente de la finca</a>

@@ -3076,9 +3076,7 @@ def create_app():
         farms_by_id = {farm.id: farm for farm in farms}
         overview = None
         if current.rol == "finca" and farms:
-            selected_id = request.args.get("finca", type=int)
-            selected_farm = farms_by_id.get(selected_id) or farms[0]
-            overview = ganaderia_farm_overview(selected_farm, today)
+            overview = ganaderia_farm_overview(farms[0], today)
         activity_animal_ids = {
             activity.animal_id
             for activity in [*upcoming_activities, *recent_activities, *overdue_activities[:6]]
@@ -3157,10 +3155,11 @@ def create_app():
                 func.lower(GanaderiaUser.email) == form_values["email"]
             ).first():
                 error = "Ya existe un usuario con ese correo."
-            elif form_values["rol"] == "finca" and not GanaderiaFinca.query.filter(
-                GanaderiaFinca.id.in_([int(value) for value in form_values["finca_ids"]] or [0])
-            ).count():
-                error = "Selecciona al menos una finca que podra consultar este propietario."
+            elif form_values["rol"] == "finca" and (
+                len(set(form_values["finca_ids"])) != 1
+                or not GanaderiaFinca.query.get(int(form_values["finca_ids"][0]))
+            ):
+                error = "Selecciona la finca del propietario (solo una)."
             else:
                 try:
                     new_user = GanaderiaUser(
@@ -3248,6 +3247,10 @@ def create_app():
     @ganaderia_login_required
     def ganaderia_fincas():
         current = ganaderia_current_user()
+        if current and current.rol == "finca" and request.method == "GET":
+            own_ids = ganaderia_accessible_farm_ids(current)
+            if own_ids:
+                return redirect(url_for("ganaderia_finca_detalle", finca_id=sorted(own_ids)[0]))
         error = None
         form_values = {
             "nombre": "",
@@ -3419,22 +3422,12 @@ def create_app():
             return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="Ingresa un correo valido."))
         existing = GanaderiaUser.query.filter(func.lower(GanaderiaUser.email) == email).first()
         if existing:
-            if existing.rol != "finca":
-                return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="Ese correo pertenece a un veterinario o administrador, no a un propietario."))
-            if GanaderiaFincaUsuario.query.filter_by(user_id=existing.id, finca_id=finca.id).first():
-                return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error=f"{existing.nombre_completo} ya tiene acceso a esta finca."))
-            try:
-                db.session.add(GanaderiaFincaUsuario(user_id=existing.id, finca_id=finca.id, fecha_asignacion=datetime.utcnow()))
-                db.session.commit()
-            except SQLAlchemyError:
-                db.session.rollback()
-                return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="No se pudo dar el acceso."))
-            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, user_linked=existing.nombre_completo))
+            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="Ya existe un usuario con ese correo. Cada propietario tiene una sola finca: usa otro correo."))
         error = None
         if not name:
-            error = "Es un correo nuevo: escribe el nombre del propietario."
+            error = "Escribe el nombre del propietario."
         elif len(password) < 8:
-            error = "Es un correo nuevo: la contrasena debe tener al menos 8 caracteres."
+            error = "La contrasena debe tener al menos 8 caracteres."
         elif password != password2:
             error = "Las contrasenas no coinciden."
         if error:
@@ -3485,8 +3478,8 @@ def create_app():
             return redirect(url_for("ganaderia_usuarios", error="Solo los propietarios se asignan a fincas desde aqui."))
         selected = {int(value) for value in request.form.getlist("finca_ids") if value.isdigit()}
         valid = {row[0] for row in db.session.query(GanaderiaFinca.id).filter(GanaderiaFinca.id.in_(selected)).all()} if selected else set()
-        if not valid:
-            return redirect(url_for("ganaderia_usuarios", error="Selecciona al menos una finca para el propietario."))
+        if len(valid) != 1:
+            return redirect(url_for("ganaderia_usuarios", error="Selecciona la finca del propietario (solo una)."))
         try:
             current_links = GanaderiaFincaUsuario.query.filter_by(user_id=user.id).all()
             for link in current_links:
