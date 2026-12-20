@@ -2377,6 +2377,21 @@ def create_app():
         response.headers["Cache-Control"] = "no-cache"
         return response
 
+    @app.get("/ganaderia/manifest.webmanifest")
+    def ganaderia_web_manifest():
+        response = send_from_directory(
+            app.static_folder, "manifest-ganaderia.webmanifest", mimetype="application/manifest+json"
+        )
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.get("/ganaderia/app")
+    def ganaderia_app_entry():
+        """Enlace corto para compartir: abre el portal (o su login) en el celular."""
+        if session.get("portal_target") == "ganaderia" and session.get("ganaderia_user_id"):
+            return redirect(url_for("ganaderia_dashboard"))
+        return redirect(url_for("login", portal="ganaderia"))
+
     @app.get("/sw.js")
     def service_worker():
         response = send_from_directory(
@@ -2410,7 +2425,9 @@ def create_app():
 
         portal_target = normalize_portal_target(session.get("portal_target"))
         path = request.path
-        shared_paths = {"/", "/personal", "/login", "/logout"}
+        shared_paths = {
+            "/", "/personal", "/login", "/logout", "/sw.js", "/manifest.webmanifest",
+        }
         if path in shared_paths or path.startswith("/static/"):
             return None
 
@@ -4323,7 +4340,13 @@ def create_app():
                 len(batch_details),
             )
         paddock_names = {paddock.id: paddock.nombre for paddock in paddocks}
-        animal_names = {animal.id: (animal.nombre or animal.codigo) for animal in animals}
+        # Nombres de todos los animales (tambien vendidos o fallecidos) para la bitacora.
+        animal_names = {
+            animal_id: (name or code)
+            for animal_id, name, code in db.session.query(
+                GanaderiaAnimal.id, GanaderiaAnimal.nombre, GanaderiaAnimal.codigo
+            ).filter(GanaderiaAnimal.finca_id == finca.id).all()
+        }
         animal_ids = [animal.id for animal in animals]
         estimated_due_dates = {}
         if animal_ids:

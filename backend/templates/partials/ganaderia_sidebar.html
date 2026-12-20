@@ -23,3 +23,17 @@
   </nav>
   <a class="ganaderia-logout" href="/logout">Cerrar sesión</a>
 </aside>
+<button class="ganaderia-sidebar-backdrop" type="button" aria-label="Cerrar menú" onclick="document.body.classList.remove('ganaderia-menu-open')"></button>
+<nav class="ganaderia-bottom-nav" aria-label="Navegación rápida">
+  {% if finca is defined %}
+    <a class="{% if ganaderia_section == 'resumen' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}"><span aria-hidden="true">⌂</span>Finca</a>
+    <a class="{% if ganaderia_section == 'animales' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/animales"><span aria-hidden="true">◉</span>Animales</a>
+    <a class="{% if ganaderia_section == 'actividades' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/actividades"><span aria-hidden="true">✓</span>Actividades</a>
+    <a class="{% if ganaderia_section == 'partos' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/partos"><span aria-hidden="true">◇</span>Partos</a>
+  {% else %}
+    <a class="{% if ganaderia_active == 'dashboard' %}active{% endif %}" href="/ganaderia/dashboard"><span aria-hidden="true">⌂</span>Inicio</a>
+    <a class="{% if ganaderia_active == 'fincas' %}active{% endif %}" href="/ganaderia/fincas"><span aria-hidden="true">▦</span>Fincas</a>
+    <a class="{% if ganaderia_active == 'cuenta' %}active{% endif %}" href="/ganaderia/cuenta"><span aria-hidden="true">⚿</span>Cuenta</a>
+  {% endif %}
+  <button type="button" onclick="document.body.classList.toggle('ganaderia-menu-open')"><span aria-hidden="true">☰</span>Menú</button>
+</nav>

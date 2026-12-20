@@ -8,7 +8,7 @@
       <header class="ganaderia-topbar"><button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button><div><small>{{ finca.nombre|upper }}</small><h1>Actividades</h1></div><a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}">Volver a la finca</a></header>
       <main class="ganaderia-content">
         {% if created %}<div class="ganaderia-success">Actividad registrada correctamente.</div>{% endif %}{% if deleted %}<div class="ganaderia-success">Actividad eliminada.</div>{% endif %}{% if error %}<div class="form-error">{{ error }}</div>{% endif %}
-        <section class="ganaderia-agenda"><div><span>AGENDA</span><h2>Pendientes</h2><small class="ganaderia-field-hint">Una fecha programada se marca como atendida al registrar la siguiente actividad del mismo tipo.</small></div><div class="ganaderia-agenda-list">{% for item in upcoming %}<article class="{% if item.proxima_fecha < today %}overdue{% endif %}"><time>{{ item.proxima_fecha.strftime('%d %b') }}</time><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ animal_names.get(item.animal_id, "Actividad de finca") }}{% if item.proxima_fecha < today %} · Vencida hace {{ (today - item.proxima_fecha).days }} días{% endif %}</small></div></article>{% else %}<div class="ganaderia-empty-inline">No hay actividades pendientes.</div>{% endfor %}</div></section>
+        <section class="ganaderia-agenda"><div><span>AGENDA</span><h2>Pendientes</h2><small class="ganaderia-field-hint">Una fecha programada se marca como atendida al registrar la siguiente actividad del mismo tipo.</small></div><div class="ganaderia-agenda-list">{% for item in upcoming %}<article class="{% if item.proxima_fecha < today %}overdue{% endif %}"><time>{{ item.proxima_fecha.strftime('%d/%m') }}</time><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ animal_names.get(item.animal_id, "Actividad de finca") }}{% if item.proxima_fecha < today %} · Vencida hace {{ (today - item.proxima_fecha).days }} días{% endif %}</small></div></article>{% else %}<div class="ganaderia-empty-inline">No hay actividades pendientes.</div>{% endfor %}</div></section>
         {% if current.rol in ["superadmin", "veterinario"] %}
           <section class="ganaderia-activity-picker">
             <div class="ganaderia-panel-heading"><div><span>NUEVO REGISTRO</span><h2>Selecciona una actividad</h2></div></div>
@@ -88,6 +88,7 @@
         document.getElementById("palpationBatchDialog").showModal();
       }
       function configureActivityFields(type) {
+        ganaderiaActivityFieldsFor(type);
         const isPalpation = type === "palpacion";
         const animalSelect = document.getElementById("activityAnimalSelect");
         const genericResult = document.getElementById("activityResultInput");

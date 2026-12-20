@@ -62,7 +62,7 @@
         </label>
 
         <label class="check">
-          <input type="checkbox" name="remember" />
+          <input type="checkbox" name="remember" {% if portal == "ganaderia" %}checked{% endif %} />
           <span>Recordarme</span>
         </label>
 
@@ -73,6 +73,7 @@
           <a class="link" href="/">Ir al inicio</a>
         {% endif %}
       </form>
+      {% if portal == "ganaderia" %}<div class="ganaderia-login-install" data-install-slot></div>{% endif %}
 
       <div class="login-footer">
         <img class="login-logo-footer" src="/static/assets/logo.jpg" alt="Invagro" />

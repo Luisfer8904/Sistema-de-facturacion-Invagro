@@ -90,6 +90,7 @@
         document.getElementById("animalActivityDialog").showModal();
       }
       function configureAnimalActivity(type) {
+        ganaderiaActivityFieldsFor(type);
         const isPalpation = type === "palpacion";
         const genericResult = document.getElementById("activityResultInput");
         const genericResultField = document.getElementById("activityResultField");

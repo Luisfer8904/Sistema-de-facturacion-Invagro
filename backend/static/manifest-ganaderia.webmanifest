@@ -1,0 +1,22 @@
+{
+  "id": "/ganaderia/",
+  "name": "Invagro Ganadería",
+  "short_name": "Ganadería",
+  "description": "Fincas, animales, palpaciones, sanidad y pesajes desde el celular.",
+  "lang": "es",
+  "start_url": "/ganaderia/dashboard?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f5f2",
+  "theme_color": "#173d2f",
+  "icons": [
+    { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Mis fincas", "url": "/ganaderia/fincas?source=app", "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Mi cuenta", "url": "/ganaderia/cuenta?source=app", "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

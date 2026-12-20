@@ -9939,3 +9939,51 @@ a.cd-item-main { color: inherit; text-decoration: none; }
   .ganaderia-user-row { grid-template-columns: 44px 1fr; }
   .ganaderia-user-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
+
+/* ===== Portal de ganadería: versión celular ===== */
+.ganaderia-bottom-nav { display: none; }
+@media (max-width: 980px) {
+  .ganaderia-bottom-nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 120;
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid #dfe6e1;
+    box-shadow: 0 -6px 18px rgba(23, 61, 47, .08);
+  }
+  .ganaderia-bottom-nav a,
+  .ganaderia-bottom-nav button {
+    min-height: 52px; display: grid; place-items: center; align-content: center; gap: 2px;
+    color: #5d6c64; background: transparent; border: 0; border-radius: 10px;
+    font: inherit; font-size: .7rem; font-weight: 800; text-decoration: none; cursor: pointer;
+  }
+  .ganaderia-bottom-nav span { font-size: 1.15rem; line-height: 1; }
+  .ganaderia-bottom-nav .active { color: #173d2f; background: #fff1d6; }
+  .ganaderia-main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .ganaderia-menu-open .ganaderia-bottom-nav { display: none; }
+  .ganaderia-sidebar { padding-bottom: env(safe-area-inset-bottom); }
+}
+@media (max-width: 700px) {
+  /* Botones y enlaces cómodos para el dedo */
+  .ganaderia-back { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; text-align: right; }
+  .ganaderia-text-button { min-height: 44px; padding: 0 10px; }
+  .ganaderia-dashboard-section-head a { min-height: 44px; display: inline-flex; align-items: center; }
+  /* Tipos de actividad en dos columnas: menos desplazamiento en el campo */
+  .ganaderia-activity-types { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ganaderia-activity-types button { min-height: 72px; padding: 10px; grid-template-columns: 1fr; justify-items: start; gap: 4px; }
+  .ganaderia-activity-types button small { display: none; }
+  /* Bitácora: botón eliminar siempre a la derecha */
+  .ganaderia-activity-table article { grid-template-columns: 16px 1fr auto; }
+  .ganaderia-activity-table article > time,
+  .ganaderia-activity-table article > em,
+  .ganaderia-activity-table article > span:not(.ganaderia-timeline-dot) { grid-column: 2; }
+  .ganaderia-activity-table article > form { grid-column: 3; grid-row: 1 / span 3; align-self: center; }
+  /* Formularios: 16px evita el zoom automático del iPhone al escribir */
+  .ganaderia-app-page input,
+  .ganaderia-app-page select,
+  .ganaderia-app-page textarea { font-size: 16px; }
+  .ganaderia-modal { max-height: calc(100dvh - 16px); }
+}
+.ganaderia-install-button { min-height: 46px; margin: 0 0 12px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; color: #173d2f; background: #f3bd61; border: 0; border-radius: 8px; font: inherit; font-weight: 800; cursor: pointer; }
+.ganaderia-login-install { margin-top: 14px; }
+.ganaderia-login-install:empty { display: none; }
+.ganaderia-modal [hidden] { display: none !important; }

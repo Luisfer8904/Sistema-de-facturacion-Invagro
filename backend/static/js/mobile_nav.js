@@ -338,6 +338,8 @@
   var isStandalone =
     (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
     window.navigator.standalone === true;
+  var isGanaderia = window.location.pathname.indexOf("/ganaderia/") === 0 ||
+    (window.location.pathname === "/login" && /portal=ganaderia/.test(window.location.search));
   var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
@@ -359,7 +361,7 @@
     box.className = "install-app-help";
     box.setAttribute("role", "dialog");
     box.innerHTML =
-      '<strong>Instalar Invagro</strong>' +
+      '<strong>Instalar ' + (isGanaderia ? "Invagro Ganadería" : "Invagro") + '</strong>' +
       (isIOS
         ? '<p>En Safari toca <b>Compartir</b> (el cuadro con la flecha) y luego <b>Agregar a inicio</b>.</p>'
         : '<p>Abre el menú del navegador (⋮) y elige <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.</p>') +
@@ -370,13 +372,21 @@
 
   function showInstallButton() {
     if (isStandalone) return;
-    var footer = document.querySelector(".app-sidebar-footer");
-    if (!footer || footer.querySelector(".install-app-button")) return;
     if (!deferredInstall && !isIOS) return;
+    var footer = document.querySelector(".app-sidebar-footer");
+    var ganaderiaSidebar = document.querySelector(".ganaderia-sidebar");
+    var slot = document.querySelector("[data-install-slot]");
+    var container = footer || slot || ganaderiaSidebar;
+    if (!container || container.querySelector(".install-app-button")) return;
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "nav-item install-app-button";
-    btn.innerHTML = '<span class="app-nav-emoji" aria-hidden="true">📲</span><span class="nav-text">Instalar app</span>';
+    if (footer) {
+      btn.className = "nav-item install-app-button";
+      btn.innerHTML = '<span class="app-nav-emoji" aria-hidden="true">📲</span><span class="nav-text">Instalar app</span>';
+    } else {
+      btn.className = "ganaderia-install-button install-app-button";
+      btn.innerHTML = '<span aria-hidden="true">📲</span> Instalar en el celular';
+    }
     btn.addEventListener("click", function () {
       if (deferredInstall) {
         deferredInstall.prompt();
@@ -385,7 +395,13 @@
         showInstallHelp();
       }
     });
-    footer.insertBefore(btn, footer.firstChild);
+    if (footer) {
+      footer.insertBefore(btn, footer.firstChild);
+    } else if (container === ganaderiaSidebar && !slot) {
+      container.insertBefore(btn, container.querySelector(".ganaderia-logout"));
+    } else {
+      container.appendChild(btn);
+    }
   }
 
   if (document.readyState === "loading") {
