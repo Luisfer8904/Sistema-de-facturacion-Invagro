@@ -7,10 +7,10 @@
     <div class="ganaderia-main">
       <header class="ganaderia-topbar"><button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button><div><small>{{ finca.nombre|upper }}</small><h1>Expediente animal</h1></div><a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}/animales">Volver a animales</a></header>
       <main class="ganaderia-content">
-        {% if created %}<div class="ganaderia-success">Animal registrado correctamente.</div>{% endif %}{% if edited %}<div class="ganaderia-success">Información del animal actualizada correctamente.</div>{% endif %}{% if activity_created %}<div class="ganaderia-success">Actividad registrada correctamente.</div>{% endif %}{% if error %}<div class="form-error">{{ error }}</div>{% endif %}{% if edit_error %}<div class="form-error">{{ edit_error }}</div>{% endif %}
+        {% if created %}<div class="ganaderia-success">Animal registrado correctamente.</div>{% endif %}{% if edited %}<div class="ganaderia-success">Información del animal actualizada correctamente.</div>{% endif %}{% if activity_created %}<div class="ganaderia-success">Actividad registrada correctamente.</div>{% endif %}{% if activity_deleted %}<div class="ganaderia-success">Actividad eliminada.</div>{% endif %}{% if error %}<div class="form-error">{{ error }}</div>{% endif %}{% if edit_error %}<div class="form-error">{{ edit_error }}</div>{% endif %}
         <section class="ganaderia-animal-profile">
           {% if animal.foto %}<div class="ganaderia-animal-photo"><img src="{{ url_for('static', filename='uploads/animales/' ~ animal.foto) }}" alt="Foto de {{ animal.nombre or animal.codigo }}" /></div>{% else %}<div class="ganaderia-animal-badge {{ animal.sexo }}">{{ animal.codigo }}</div>{% endif %}
-          <div><span>EXPEDIENTE INDIVIDUAL</span><h2>{{ animal.nombre or "Animal " ~ animal.codigo }}</h2><p>{{ animal.raza or "Raza pendiente" }} · {{ "Hembra" if animal.sexo == "hembra" else "Macho" }} · {{ paddock.nombre if paddock else "Sin potrero asignado" }}</p></div>
+          <div><span>EXPEDIENTE INDIVIDUAL</span><h2>{{ animal.nombre or "Animal " ~ animal.codigo }}</h2><p>{{ animal.raza or "Raza pendiente" }} · {{ "Hembra" if animal.sexo == "hembra" else "Macho" }}{% if age_label %} · {{ age_label }}{% endif %} · {{ paddock.nombre if paddock else "Sin potrero asignado" }}{% if animal.estado != "activo" %} · <b>{{ animal.estado|capitalize }}</b>{% endif %}</p></div>
           <div class="ganaderia-animal-profile-actions"><strong>{{ animal.peso_actual or "—" }}{% if animal.peso_actual %} lb{% endif %}</strong>{% if current.rol in ["superadmin", "veterinario"] %}<button class="ganaderia-secondary" type="button" onclick="document.getElementById('editAnimalDialog').showModal()">Editar animal</button>{% endif %}</div>
         </section>
         {% if current.rol in ["superadmin", "veterinario"] %}
@@ -32,9 +32,25 @@
             </div>
           </section>
         {% endif %}
-        <section class="ganaderia-detail-grid"><article><span>Nacimiento</span><strong>{{ animal.fecha_nacimiento.strftime('%d/%m/%Y') if animal.fecha_nacimiento else "Pendiente" }}</strong></article><article><span>Madre</span><strong>{{ animal.madre_codigo or "Pendiente" }}</strong></article><article><span>Padre</span><strong>{{ animal.padre_codigo or "Pendiente" }}</strong></article></section>
+        <section class="ganaderia-detail-grid ganaderia-animal-facts"><article><span>Nacimiento</span><strong>{{ animal.fecha_nacimiento.strftime('%d/%m/%Y') if animal.fecha_nacimiento else "Pendiente" }}</strong>{% if age_label %}<small>{{ age_label }}</small>{% endif %}</article><article><span>Ganancia diaria promedio</span><strong>{{ ("%.2f"|format(overall_gdp)) ~ " lb/día" if overall_gdp is not none else "—" }}</strong><small>{{ "Entre el primer y último pesaje" if overall_gdp is not none else "Se calcula con 2 pesajes o más" }}</small></article><article><span>Madre</span><strong>{{ animal.madre_codigo or "Pendiente" }}</strong></article><article><span>Padre</span><strong>{{ animal.padre_codigo or "Pendiente" }}</strong></article></section>
+        {% if weight_history %}
+        <section class="ganaderia-user-list ganaderia-weight-history">
+          <div class="ganaderia-panel-heading"><div><span>CRECIMIENTO</span><h2>Historial de pesos</h2></div><strong>{{ weight_history|length }}</strong></div>
+          <div class="ganaderia-weight-table" role="table">
+            <div class="ganaderia-weight-row head" role="row"><span>Fecha</span><span>Peso</span><span>Cambio</span><span>Ganancia diaria</span></div>
+            {% for entry in weight_history %}
+              <div class="ganaderia-weight-row" role="row">
+                <span>{{ entry.activity.fecha.strftime('%d/%m/%Y') }}</span>
+                <strong>{{ "%.1f"|format(entry.peso) }} lb</strong>
+                <span class="{% if entry.ganancia is not none and entry.ganancia < 0 %}loss{% elif entry.ganancia %}gain{% endif %}">{% if entry.ganancia is none %}Primer pesaje{% else %}{{ "+" if entry.ganancia > 0 else "" }}{{ entry.ganancia }} lb{% endif %}</span>
+                <span>{{ ("%.2f"|format(entry.gdp)) ~ " lb/día" if entry.gdp is not none else "—" }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+        {% endif %}
         <section class="ganaderia-record-layout read-only">
-          <div class="ganaderia-user-list"><div class="ganaderia-panel-heading"><div><span>HISTORIAL</span><h2>Actividades del animal</h2></div><strong>{{ activities|length }}</strong></div><div class="ganaderia-timeline">{% for item in activities %}<article><span class="ganaderia-timeline-dot {{ item.tipo }}"></span><div><small>{{ item.fecha.strftime('%d/%m/%Y') }} · {{ activity_label(item.tipo) }}</small><strong>{{ item.titulo }}</strong><p>{% if item.peso %}{{ item.peso }} lb{% endif %}{% if item.producto %} · {{ item.producto }}{% endif %}{% if item.dosis %} · {{ item.dosis }}{% endif %}{{ item.observaciones or "" }}</p>{% if item.proxima_fecha %}<em class="{% if item.proxima_fecha < today %}overdue{% endif %}">Próxima: {{ item.proxima_fecha.strftime('%d/%m/%Y') }}</em>{% endif %}</div></article>{% else %}<div class="ganaderia-empty-inline">Este animal todavía no tiene actividades.</div>{% endfor %}</div></div>
+          <div class="ganaderia-user-list"><div class="ganaderia-panel-heading"><div><span>HISTORIAL</span><h2>Actividades del animal</h2></div><strong>{{ activities|length }}</strong></div><div class="ganaderia-timeline">{% for item in activities %}<article><span class="ganaderia-timeline-dot {{ item.tipo }}"></span><div><small>{{ item.fecha.strftime('%d/%m/%Y') }} · {{ activity_label(item.tipo) }}</small><strong>{{ item.titulo }}</strong>{% set details = [] %}{% if item.resultado %}{% set _ = details.append("Resultado: " ~ item.resultado) %}{% endif %}{% if item.peso %}{% set _ = details.append(item.peso ~ " lb") %}{% endif %}{% if item.producto %}{% set _ = details.append(item.producto) %}{% endif %}{% if item.dosis %}{% set _ = details.append("Dosis " ~ item.dosis) %}{% endif %}{% if item.observaciones %}{% set _ = details.append(item.observaciones) %}{% endif %}{% if details %}<p>{{ details|join(" · ") }}</p>{% endif %}{% if item.proxima_fecha %}<em>{{ "Fecha probable de parto" if item.tipo in ["palpacion", "inseminacion", "reproduccion"] else "Próxima" }}: {{ item.proxima_fecha.strftime('%d/%m/%Y') }}</em>{% endif %}{% if current.rol in ["superadmin", "veterinario"] %}<form class="ganaderia-delete-activity" method="post" action="/ganaderia/fincas/{{ finca.id }}/actividades/{{ item.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta actividad del historial? Esta acción no se puede deshacer.');"><input type="hidden" name="volver" value="animal" /><button class="ganaderia-text-button" type="submit">Eliminar</button></form>{% endif %}</div></article>{% else %}<div class="ganaderia-empty-inline">Este animal todavía no tiene actividades.</div>{% endfor %}</div></div>
         </section>
       </main>
     </div>

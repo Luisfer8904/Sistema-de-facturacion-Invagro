@@ -75,7 +75,7 @@
             <a class="ganaderia-dashboard-farm" href="/ganaderia/fincas/{{ finca.id }}">
               <header>
                 <span class="ganaderia-farm-initial">{{ finca.nombre[:1]|upper }}</span>
-                <span class="ganaderia-farm-state">Activa</span>
+                <span class="ganaderia-farm-state{% if not finca.activa %} inactive{% endif %}">{{ "Activa" if finca.activa else "Inactiva" }}</span>
               </header>
               <div class="ganaderia-farm-copy">
                 <h3>{{ finca.nombre }}</h3>
@@ -97,6 +97,26 @@
         </section>
 
         <section class="ganaderia-dashboard-feed">
+          {% if overdue_activities %}
+          <article class="ganaderia-dashboard-panel ganaderia-overdue-panel">
+            <header>
+              <div><span>REQUIEREN ATENCIÓN</span><h2>Actividades vencidas</h2></div>
+              <strong>{{ overdue_total }}</strong>
+            </header>
+            <div class="ganaderia-dashboard-list">
+              {% for activity in overdue_activities %}
+                {% set activity_farm = farms_by_id.get(activity.finca_id) %}
+                {% set activity_animal = animals_by_id.get(activity.animal_id) %}
+                <a href="/ganaderia/fincas/{{ activity.finca_id }}{% if activity_animal %}/animales/{{ activity_animal.id }}{% else %}/actividades{% endif %}">
+                  <time datetime="{{ activity.proxima_fecha.isoformat() }}"><b>{{ activity.proxima_fecha.strftime('%d') }}</b><span>{{ activity.proxima_fecha.strftime('%m/%Y') }}</span></time>
+                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_farm.nombre if activity_farm else "Finca" }}{% if activity_animal %} · {{ activity_animal.nombre or activity_animal.codigo }}{% endif %} · hace {{ (today - activity.proxima_fecha).days }} días</small></div>
+                  <span class="ganaderia-list-type overdue">Vencida</span>
+                  <b aria-hidden="true">→</b>
+                </a>
+              {% endfor %}
+            </div>
+          </article>
+          {% endif %}
           <article class="ganaderia-dashboard-panel">
             <header>
               <div><span>AGENDA</span><h2>Próximas actividades</h2></div>

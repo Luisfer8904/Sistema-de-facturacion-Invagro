@@ -9895,3 +9895,47 @@ a.cd-item-main { color: inherit; text-decoration: none; }
   body.mobile-home-page .topbar-right .user-pill { display: none; }
   .mobile-home { padding-bottom: 96px; }
 }
+
+/* ===== Portal de ganadería: mejoras (cuenta, edición, vencidas, pesos) ===== */
+.ganaderia-farm-state.inactive { color: #8b3d43; background: #fbe9ea; }
+.ganaderia-list-type.overdue { color: #a33c43; background: #fdebed; }
+.ganaderia-overdue-panel { grid-column: 1 / -1; border-color: #f1c9cd; }
+.ganaderia-overdue-panel header > strong { color: #fff; background: #b23a44; }
+.ganaderia-farm-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.ganaderia-farm-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.ganaderia-detail-grid article.ganaderia-kpi-alert { border-color: #f1c9cd; background: #fff7f7; }
+.ganaderia-detail-grid article.ganaderia-kpi-alert strong { color: #a33c43; }
+.ganaderia-detail-grid article small { color: #7b8981; font-size: .76rem; }
+.ganaderia-animal-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ganaderia-person-line > .ganaderia-person-action { margin-left: auto; }
+.ganaderia-user-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+.ganaderia-text-button.neutral { color: #6b5216; }
+.ganaderia-search-filters { flex-wrap: wrap; }
+.ganaderia-search-filters select { min-height: 42px; padding: 0 10px; border: 1px solid #cfd9d2; border-radius: 7px; background: #fff; font: inherit; }
+.ganaderia-export-link { display: inline-flex; align-items: center; padding: 0 14px; min-height: 42px; color: #76501a; background: #fff0d2; border: 1px solid #f0d4a2; border-radius: 7px; font-weight: 800; font-size: .85rem; text-decoration: none; }
+.ganaderia-export-link:hover { background: #f8dfaf; }
+.ganaderia-animal-birth em { color: #7b8981; font-size: .74rem; font-style: normal; }
+.ganaderia-activity-table article { grid-template-columns: 16px minmax(160px, 1fr) auto auto auto; }
+.ganaderia-delete-activity { margin-top: 2px; }
+.ganaderia-delete-activity .ganaderia-text-button { padding: 4px 0; }
+.ganaderia-agenda .ganaderia-field-hint { display: block; margin-top: 8px; color: #cddfd6; }
+.ganaderia-birth-list em.overdue { color: #a33c43; background: #fdebed; }
+.ganaderia-weight-history { margin-top: 18px; }
+.ganaderia-weight-table { display: grid; }
+.ganaderia-weight-row { min-height: 48px; display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; align-items: center; gap: 12px; border-top: 1px solid #e7ece8; font-size: .9rem; }
+.ganaderia-weight-row.head { min-height: 36px; color: #7b8981; font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.ganaderia-weight-row .gain { color: #1a6b43; font-weight: 800; }
+.ganaderia-weight-row .loss { color: #a33c43; font-weight: 800; }
+@media (max-width: 1100px) {
+  .ganaderia-farm-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ganaderia-animal-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .ganaderia-farm-kpis,
+  .ganaderia-animal-facts { grid-template-columns: 1fr 1fr; }
+  .ganaderia-weight-row { grid-template-columns: 1fr 1fr; row-gap: 2px; padding: 8px 0; }
+  .ganaderia-weight-row.head { display: none; }
+  .ganaderia-activity-table article { grid-template-columns: 16px 1fr auto; }
+  .ganaderia-user-row { grid-template-columns: 44px 1fr; }
+  .ganaderia-user-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}

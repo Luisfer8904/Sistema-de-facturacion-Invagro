@@ -11,6 +11,8 @@
         <a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}/potreros">Volver a lotes</a>
       </header>
       <main class="ganaderia-content">
+        {% if edited %}<div class="ganaderia-success">Espacio actualizado correctamente.</div>{% endif %}
+        {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
         <section class="ganaderia-paddock-detail-hero">
           <div class="ganaderia-paddock-icon">{{ paddock.tipo[:1]|upper }}</div>
           <div><span>{{ paddock.tipo|upper }}{% if paddock.tipo == "repasto" %} · ENGORDE{% endif %}</span><h2>{{ paddock.nombre }}</h2><p>{{ paddock.descripcion or ("Grupo productivo destinado a crecimiento y engorde" if paddock.tipo == "repasto" else "Sin observaciones registradas") }}</p></div>
@@ -28,6 +30,7 @@
           {% if current.rol in ["superadmin", "veterinario"] %}<a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/animales?new=1&amp;potrero_id={{ paddock.id }}">+ Nuevo animal en este lote</a>{% endif %}
           <a class="ganaderia-secondary" href="/ganaderia/fincas/{{ finca.id }}/animales">Mover animales</a>
           <a class="ganaderia-secondary" href="/ganaderia/fincas/{{ finca.id }}/actividades">Registrar actividad</a>
+          {% if current.rol in ["superadmin", "veterinario"] %}<button class="ganaderia-secondary" type="button" onclick="document.getElementById('editPaddockDialog').showModal()">Editar espacio</button>{% endif %}
         </nav>
 
         <section class="ganaderia-user-list">
@@ -50,4 +53,19 @@
       </main>
     </div>
   </div>
+  {% if current.rol in ["superadmin", "veterinario"] %}
+    <dialog class="ganaderia-modal" id="editPaddockDialog">
+      <div class="ganaderia-modal-header"><div><span>ESPACIO PRODUCTIVO</span><h2>Editar {{ paddock.nombre }}</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('editPaddockDialog').close()">×</button></div>
+      <form class="ganaderia-animal-modal-form" method="post" action="/ganaderia/fincas/{{ finca.id }}/potreros/{{ paddock.id }}/editar">
+        <label>Nombre<input name="nombre" value="{{ paddock.nombre }}" required /></label>
+        <label>Tipo<select name="tipo">{% for value, label in [("potrero", "Potrero"), ("lote", "Lote"), ("repasto", "Repasto (engorde)"), ("corral", "Corral")] %}<option value="{{ value }}" {% if paddock.tipo == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <div class="ganaderia-two-fields"><label>Capacidad de animales<input type="number" name="capacidad" min="0" value="{{ paddock.capacidad or '' }}" /></label><label>Estado<select name="activo"><option value="1" {% if paddock.activo %}selected{% endif %}>Activo</option><option value="0" {% if not paddock.activo %}selected{% endif %}>Inactivo</option></select></label></div>
+        <label>Descripción<textarea name="descripcion" rows="3">{{ paddock.descripcion or '' }}</textarea></label>
+        <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('editPaddockDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar cambios</button></div>
+      </form>
+    </dialog>
+    <script>
+      document.getElementById("editPaddockDialog").addEventListener("click", function (event) { if (event.target === this) this.close(); });
+    </script>
+  {% endif %}
 {% endblock %}

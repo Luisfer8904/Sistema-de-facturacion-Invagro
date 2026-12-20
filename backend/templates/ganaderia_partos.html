@@ -12,9 +12,9 @@
       </header>
       <main class="ganaderia-content">
         <section class="ganaderia-birth-hero">
-          <div><span>AGENDA REPRODUCTIVA</span><h2>{{ upcoming|length }} partos programados</h2><p>Seguimiento de fechas estimadas y nacimientos registrados.</p></div>
+          <div><span>AGENDA REPRODUCTIVA</span><h2>{{ upcoming|length }} parto{{ "s" if upcoming|length != 1 else "" }} por atender</h2><p>Seguimiento de fechas estimadas y nacimientos registrados.</p></div>
           <strong>{{ upcoming|selectattr('proxima_fecha', 'le', today)|list|length }}</strong>
-          <small>Para hoy</small>
+          <small>Hoy o atrasados</small>
         </section>
         <section class="ganaderia-birth-layout">
           <div class="ganaderia-user-list">
@@ -25,7 +25,7 @@
                 <a href="{% if animal %}/ganaderia/fincas/{{ finca.id }}/animales/{{ animal.id }}{% else %}/ganaderia/fincas/{{ finca.id }}/actividades{% endif %}">
                   <time><b>{{ item.proxima_fecha.strftime('%d') }}</b><span>{{ item.proxima_fecha.strftime('%b')|upper }}</span></time>
                   <div><strong>{{ animal.nombre or animal.codigo if animal else "Animal sin asignar" }}</strong><small>{{ animal.codigo if animal and animal.nombre else item.titulo }}</small></div>
-                  <em>{{ (item.proxima_fecha - today).days }} días</em><b>→</b>
+                  {% set days_left = (item.proxima_fecha - today).days %}<em class="{% if days_left < 0 %}overdue{% endif %}">{% if days_left < 0 %}Atrasado {{ -days_left }} días{% elif days_left == 0 %}Hoy{% else %}En {{ days_left }} días{% endif %}</em><b>→</b>
                 </a>
               {% else %}<div class="ganaderia-empty-inline">No hay partos programados.</div>{% endfor %}
             </div>

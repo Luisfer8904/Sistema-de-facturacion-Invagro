@@ -18,6 +18,8 @@
           <div class="ganaderia-user-list">
             <div class="ganaderia-panel-heading"><div><span>ACCESOS</span><h2>Usuarios del portal</h2></div><strong>{{ users|length }}</strong></div>
             {% if created %}<div class="ganaderia-success">Usuario creado correctamente.</div>{% endif %}
+            {% if password_reset %}<div class="ganaderia-success">Contraseña de {{ password_reset }} actualizada. Compártela con la persona por un medio seguro.</div>{% endif %}
+            {% if action_error %}<div class="form-error">{{ action_error }}</div>{% endif %}
             <div class="ganaderia-user-table">
               {% for item in users %}
                 <article class="ganaderia-user-row{% if not item.activo %} inactive{% endif %}">
@@ -25,11 +27,14 @@
                   <div><strong>{{ item.nombre_completo }}</strong><span>{{ item.email }}{% if veterinarian_profiles.get(item.id) and veterinarian_profiles[item.id].numero_colegiado %} · Colegiado {{ veterinarian_profiles[item.id].numero_colegiado }}{% endif %}</span></div>
                   <span class="ganaderia-role">{{ "Superadmin" if item.rol == "superadmin" else ("Veterinario" if item.rol == "veterinario" else "Finca") }}</span>
                   <span class="ganaderia-status {{ 'active' if item.activo else 'inactive' }}">{{ "Activo" if item.activo else "Inactivo" }}</span>
-                  {% if item.id != current_user_id and item.rol != "superadmin" %}
-                    <form method="post" action="/ganaderia/usuarios/{{ item.id }}/estado">
-                      <button type="submit" class="ganaderia-text-button">{{ "Desactivar" if item.activo else "Activar" }}</button>
-                    </form>
-                  {% else %}<span></span>{% endif %}
+                  <div class="ganaderia-user-actions">
+                    <button type="button" class="ganaderia-text-button neutral" data-user-id="{{ item.id }}" data-user-name="{{ item.nombre_completo }}" onclick="openPasswordReset(this)">Cambiar contraseña</button>
+                    {% if item.id != current_user_id and item.rol != "superadmin" %}
+                      <form method="post" action="/ganaderia/usuarios/{{ item.id }}/estado">
+                        <button type="submit" class="ganaderia-text-button">{{ "Desactivar" if item.activo else "Activar" }}</button>
+                      </form>
+                    {% endif %}
+                  </div>
                 </article>
               {% endfor %}
             </div>
@@ -68,7 +73,24 @@
       </main>
     </div>
   </div>
+  <dialog class="ganaderia-modal" id="passwordResetDialog">
+    <div class="ganaderia-modal-header"><div><span>ACCESO</span><h2 id="passwordResetTitle">Cambiar contraseña</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('passwordResetDialog').close()">×</button></div>
+    <form class="ganaderia-animal-modal-form" id="passwordResetForm" method="post">
+      <label class="ganaderia-full-field">Nueva contraseña<input type="password" name="password" minlength="8" required autocomplete="new-password" /></label>
+      <label class="ganaderia-full-field">Confirmar contraseña<input type="password" name="password2" minlength="8" required autocomplete="new-password" /></label>
+      <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('passwordResetDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar contraseña</button></div>
+    </form>
+  </dialog>
   <script>
+    function openPasswordReset(button) {
+      const dialog = document.getElementById("passwordResetDialog");
+      document.getElementById("passwordResetTitle").textContent = "Contraseña de " + button.dataset.userName;
+      const form = document.getElementById("passwordResetForm");
+      form.action = "/ganaderia/usuarios/" + button.dataset.userId + "/clave";
+      form.reset();
+      dialog.showModal();
+    }
+    document.getElementById("passwordResetDialog").addEventListener("click", function (event) { if (event.target === this) this.close(); });
     (() => {
       const role = document.getElementById("ganaderiaUserRole");
       const farmField = document.getElementById("ganaderiaFarmField");

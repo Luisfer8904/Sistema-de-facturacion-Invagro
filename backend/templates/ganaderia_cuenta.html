@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Mi cuenta | Portal de Ganadería{% endblock %}
+{% block body_class %}portal-shell-page ganaderia-app-page no-chat{% endblock %}
+{% block content %}
+  <div class="ganaderia-shell">
+    {% set ganaderia_active = "cuenta" %}
+    {% include "partials/ganaderia_sidebar.html" %}
+    <button class="ganaderia-sidebar-backdrop" type="button" aria-label="Cerrar menú" onclick="document.body.classList.remove('ganaderia-menu-open')"></button>
+    <div class="ganaderia-main">
+      <header class="ganaderia-topbar">
+        <button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button>
+        <div><small>CONFIGURACIÓN</small><h1>Mi cuenta</h1></div>
+        <a class="ganaderia-back" href="/ganaderia/dashboard">Volver al dashboard</a>
+      </header>
+      <main class="ganaderia-content">
+        <section class="ganaderia-users-layout ganaderia-account-layout">
+          <div class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading"><div><span>PERFIL</span><h2>{{ current.nombre_completo }}</h2></div></div>
+            <div class="ganaderia-person-line"><span class="ganaderia-avatar">{{ current.nombre_completo[:1]|upper }}</span><div><strong>{{ current.email }}</strong><small>{{ "Superadministrador" if current.rol == "superadmin" else ("Veterinario" if current.rol == "veterinario" else "Productor") }}</small></div></div>
+            <div class="ganaderia-person-line"><div><small>Último acceso</small><strong>{{ current.ultimo_acceso.strftime('%d/%m/%Y') if current.ultimo_acceso else "—" }}</strong></div></div>
+          </div>
+          <aside class="ganaderia-create-user">
+            <span>SEGURIDAD</span><h2>Cambiar contraseña</h2>
+            <p>Usa al menos 8 caracteres. Tu sesión seguirá abierta.</p>
+            {% if saved %}<div class="ganaderia-success">Contraseña actualizada correctamente.</div>{% endif %}
+            {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+            <form method="post">
+              <label>Contraseña actual<input type="password" name="password_actual" required autocomplete="current-password" /></label>
+              <label>Nueva contraseña<input type="password" name="password" minlength="8" required autocomplete="new-password" /></label>
+              <label>Confirmar nueva contraseña<input type="password" name="password2" minlength="8" required autocomplete="new-password" /></label>
+              <button class="ganaderia-primary" type="submit">Guardar contraseña</button>
+            </form>
+          </aside>
+        </section>
+      </main>
+    </div>
+  </div>
+{% endblock %}

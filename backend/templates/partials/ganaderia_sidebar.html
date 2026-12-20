@@ -19,6 +19,7 @@
     {% if session.get('ganaderia_rol') == 'superadmin' %}
       <a class="{% if ganaderia_active == 'usuarios' %}active{% endif %}" href="/ganaderia/usuarios"><span>♙</span> Usuarios</a>
     {% endif %}
+    <a class="{% if ganaderia_active == 'cuenta' %}active{% endif %}" href="/ganaderia/cuenta"><span>⚿</span> Mi cuenta</a>
   </nav>
   <a class="ganaderia-logout" href="/logout">Cerrar sesión</a>
 </aside>
