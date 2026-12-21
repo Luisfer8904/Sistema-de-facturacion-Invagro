@@ -10140,3 +10140,16 @@ a.cd-item-main { color: inherit; text-decoration: none; }
   .ganaderia-panel-heading h2 > .ganaderia-title-wide { display: none; }
   .ganaderia-panel-heading h2 > .ganaderia-title-compact { display: inline; }
 }
+/* Foto mas grande en la tarjeta de animales */
+.ganaderia-animal-list-photo { object-fit: cover; padding: 0; }
+@media (max-width: 980px) {
+  .ganaderia-animal-row { grid-template-columns: 60px minmax(0, 1fr) auto; column-gap: 10px; }
+  .ganaderia-animal-row > .ganaderia-animal-sex,
+  .ganaderia-animal-row > .ganaderia-animal-list-photo { width: 60px; height: 60px; border-radius: 12px; }
+  .ganaderia-animal-row > .ganaderia-animal-sex { font-size: 1.15rem; }
+}
+@media (min-width: 981px) {
+  .ganaderia-animal-row { grid-template-columns: 54px minmax(150px, 1.2fr) minmax(110px, .65fr) minmax(130px, .8fr) minmax(100px, .55fr) auto auto 18px; }
+  .ganaderia-animal-row > .ganaderia-animal-sex,
+  .ganaderia-animal-row > .ganaderia-animal-list-photo { width: 54px; height: 54px; border-radius: 12px; }
+}
