@@ -1,0 +1,7 @@
+<nav class="ganaderia-animal-tabs" aria-label="Tipo de animal">
+  <a class="{% if not type_filter %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/animales">Todos</a>
+  <a class="{% if type_filter == 'reproductor' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/padrones">Padrones</a>
+  <a class="{% if type_filter == 'vaca_produccion' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/animales?tipo=vaca_produccion">Vacas en producción</a>
+  <a class="{% if type_filter == 'vaquilla' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/animales?tipo=vaquilla">Vaquillas</a>
+  <a class="{% if type_filter == 'ternero' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/animales?tipo=ternero">Terneros</a>
+</nav>

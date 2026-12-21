@@ -77,6 +77,7 @@ from models import (
     GanaderiaFincaUsuario,
     GanaderiaActividad,
     GanaderiaAnimal,
+    GanaderiaAnimalClasificacion,
     GanaderiaPalpacionDetalle,
     GanaderiaPalpacionLote,
     GanaderiaPotrero,
@@ -2527,6 +2528,7 @@ def create_app():
             "tratamiento": "Tratamiento",
             "reproduccion": "Reproducción",
             "inseminacion": "Inseminación",
+            "monta": "Monta",
             "palpacion": "Palpación",
             "parto": "Parto",
             "secado": "Secado",
@@ -2539,7 +2541,82 @@ def create_app():
         return labels.get(activity_type, "Actividad")
 
     GANADERIA_UTC_OFFSET = timedelta(hours=-6)  # Honduras, sin horario de verano
-    GANADERIA_REPRO_TYPES = {"reproduccion", "inseminacion", "palpacion", "parto"}
+    GANADERIA_REPRO_TYPES = {"reproduccion", "inseminacion", "monta", "palpacion", "parto"}
+    GANADERIA_SERVICE_TYPES = {"reproduccion", "inseminacion", "monta"}
+    GANADERIA_GESTATION_DAYS = 283
+    # Actividades que se pueden registrar de una vez a un lote o a varios animales.
+    GANADERIA_GROUP_TYPES = {
+        "vacunacion", "desparasitacion", "tratamiento", "inseminacion", "monta",
+        "secado", "destete", "visita", "manejo",
+    }
+    GANADERIA_FEMALE_TYPES = {"inseminacion", "monta", "secado"}
+    GANADERIA_ANIMAL_TYPES = {
+        "ternero": "Ternero",
+        "vaquilla": "Vaquilla",
+        "reproductor": "Reproductor",
+        "vaca_produccion": "Vaca en producción",
+    }
+    GANADERIA_ANIMAL_TYPE_SEX = {
+        "vaquilla": "hembra", "vaca_produccion": "hembra", "reproductor": "macho",
+    }
+
+    def ganaderia_animal_type_label(animal):
+        if animal.tipo_animal == "ternero" and animal.sexo == "hembra":
+            return "Ternera"
+        return GANADERIA_ANIMAL_TYPES.get(animal.tipo_animal, "")
+
+    def ganaderia_animal_type_error(animal_type, sex):
+        if animal_type and animal_type not in GANADERIA_ANIMAL_TYPES:
+            return "Selecciona un tipo de animal valido."
+        required_sex = GANADERIA_ANIMAL_TYPE_SEX.get(animal_type)
+        if required_sex and required_sex != sex:
+            return f"El tipo {GANADERIA_ANIMAL_TYPES[animal_type]} solo aplica a {'hembras' if required_sex == 'hembra' else 'machos'}."
+        return None
+
+    def ganaderia_set_animal_type(animal, animal_type):
+        if not animal_type:
+            animal.clasificacion = None
+        elif animal.clasificacion:
+            animal.clasificacion.tipo = animal_type
+        else:
+            animal.clasificacion = GanaderiaAnimalClasificacion(tipo=animal_type)
+
+    def ganaderia_farm_sires(finca_id):
+        """Padrones activos de la finca."""
+        return (
+            GanaderiaAnimal.query.join(GanaderiaAnimalClasificacion)
+            .filter(
+                GanaderiaAnimal.finca_id == finca_id,
+                GanaderiaAnimal.estado == "activo",
+                GanaderiaAnimalClasificacion.tipo == "reproductor",
+            )
+            .order_by(GanaderiaAnimal.codigo.asc())
+            .all()
+        )
+
+    def ganaderia_batch_key(item):
+        """Identifica los registros creados juntos para un lote o grupo."""
+        if not item.animal_id or not item.fecha_registro or item.tipo not in GANADERIA_GROUP_TYPES:
+            return None
+        return (item.finca_id, item.tipo, item.titulo, item.fecha, item.fecha_registro, item.realizada_por_user_id)
+
+    def ganaderia_collapse_batches(items, keep_births=False):
+        """Muestra un registro grupal como una sola linea con su cantidad de animales."""
+        result, first_by_key = [], {}
+        for item in items:
+            key = ganaderia_batch_key(item)
+            if key is None or (keep_births and ganaderia_is_birth_followup(item)):
+                result.append(item)
+                continue
+            first = first_by_key.get(key)
+            if first is None:
+                first_by_key[key] = item
+                item.lote_count = 0
+                result.append(item)
+            else:
+                first.lote_count = (first.lote_count or 1) + 1
+        return result
+
     GANADERIA_OPERATOR_ROLES = {"superadmin", "veterinario"}
 
     def ganaderia_today():
@@ -2547,7 +2624,7 @@ def create_app():
         return (datetime.utcnow() + GANADERIA_UTC_OFFSET).date()
 
     def ganaderia_is_birth_followup(activity):
-        if activity.tipo in {"reproduccion", "inseminacion"}:
+        if activity.tipo in GANADERIA_SERVICE_TYPES:
             return True
         return activity.tipo == "palpacion" and (activity.resultado or "").strip().lower() in {
             "preñada", "prenada", "positivo",
@@ -2922,8 +2999,19 @@ def create_app():
     def ganaderia_farm_overview(finca, today):
         """Resumen productivo de una finca para el panel del propietario."""
         animals = GanaderiaAnimal.query.filter_by(finca_id=finca.id, estado="activo").all()
-        categories = {"vacas": 0, "novillas": 0, "terneras": 0, "toros": 0, "novillos": 0, "terneros": 0, "sin_edad": 0}
+        categories = {"vacas": 0, "novillas": 0, "terneras": 0, "toros": 0, "novillos": 0, "terneros": 0, "reproductores": 0, "sin_edad": 0}
         for animal in animals:
+            # El tipo asignado manda; sin tipo se estima por la edad.
+            if animal.tipo_animal:
+                key = {
+                    "ternero": "terneras" if animal.sexo == "hembra" else "terneros",
+                    "vaquilla": "novillas",
+                    "reproductor": "reproductores",
+                    "vaca_produccion": "vacas",
+                }.get(animal.tipo_animal)
+                if key:
+                    categories[key] += 1
+                    continue
             if not animal.fecha_nacimiento:
                 categories["sin_edad"] += 1
                 continue
@@ -2941,6 +3029,7 @@ def create_app():
             if item.tipo == "palpacion"
         }
         served_ids = {item.animal_id for item in births} - pregnant_ids
+        pending = ganaderia_collapse_batches(pending, keep_births=True)
         overdue = [item for item in pending if item.proxima_fecha < today]
         upcoming = [item for item in pending if today <= item.proxima_fecha <= today + timedelta(days=30)]
         weights = [float(animal.peso_actual) for animal in animals if animal.peso_actual is not None]
@@ -2967,9 +3056,10 @@ def create_app():
         recent = (
             GanaderiaActividad.query.filter_by(finca_id=finca.id)
             .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
-            .limit(5)
+            .limit(400)
             .all()
         )
+        recent = ganaderia_collapse_batches(recent)[:5]
         names = {
             animal_id: (name or code)
             for animal_id, name, code in db.session.query(
@@ -3052,7 +3142,9 @@ def create_app():
                 .group_by(GanaderiaPotrero.finca_id)
                 .all()
             )
-            pending_followups = ganaderia_pending_followups(farm_ids)
+            pending_followups = ganaderia_collapse_batches(
+                ganaderia_pending_followups(farm_ids), keep_births=True
+            )
             for item in pending_followups:
                 if item.proxima_fecha < today:
                     overdue_activities.append(item)
@@ -3069,9 +3161,10 @@ def create_app():
             recent_activities = (
                 GanaderiaActividad.query.filter(GanaderiaActividad.finca_id.in_(farm_ids))
                 .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
-                .limit(6)
+                .limit(400)
                 .all()
             )
+            recent_activities = ganaderia_collapse_batches(recent_activities)[:6]
 
         farms_by_id = {farm.id: farm for farm in farms}
         overview = None
@@ -3362,7 +3455,9 @@ def create_app():
             )
             .scalar()
         )
-        pending_followups = ganaderia_pending_followups([finca.id])
+        pending_followups = ganaderia_collapse_batches(
+            ganaderia_pending_followups([finca.id]), keep_births=True
+        )
         upcoming_births = [
             item for item in pending_followups
             if ganaderia_is_birth_followup(item) and item.proxima_fecha >= today
@@ -3371,9 +3466,10 @@ def create_app():
         recent_activities = (
             GanaderiaActividad.query.filter_by(finca_id=finca.id)
             .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
-            .limit(6)
+            .limit(400)
             .all()
         )
+        recent_activities = ganaderia_collapse_batches(recent_activities)[:6]
         animal_ids = {item.animal_id for item in upcoming_births + recent_activities if item.animal_id}
         animal_names = {
             animal.id: animal.nombre or animal.codigo
@@ -3534,7 +3630,10 @@ def create_app():
             "padre_codigo": "",
             "potrero_id": request.args.get("potrero_id", "").strip(),
             "observaciones": "",
+            "tipo_animal": request.args.get("tipo_animal", "").strip(),
         }
+        if form_values["tipo_animal"] == "reproductor":
+            form_values["sexo"] = "macho"
         if request.method == "POST":
             form_values = {key: request.form.get(key, "").strip() for key in form_values}
             sex = form_values["sexo"] if form_values["sexo"] in {"hembra", "macho"} else "hembra"
@@ -3555,6 +3654,8 @@ def create_app():
                 error = "El potrero seleccionado no pertenece a esta finca."
             elif GanaderiaAnimal.query.filter_by(finca_id=finca.id, codigo=form_values["codigo"]).first():
                 error = "Ya existe un animal con ese codigo en la finca."
+            if not error:
+                error = ganaderia_animal_type_error(form_values["tipo_animal"], sex)
 
             if not error:
                 photo_filename = None
@@ -3577,6 +3678,7 @@ def create_app():
                         observaciones=form_values["observaciones"] or None,
                         fecha_registro=datetime.utcnow(),
                     )
+                    ganaderia_set_animal_type(animal, form_values["tipo_animal"])
                     db.session.add(animal)
                     db.session.commit()
                     return redirect(url_for("ganaderia_animal_detalle", finca_id=finca.id, animal_id=animal.id, created="1"))
@@ -3599,6 +3701,13 @@ def create_app():
             query = query.filter(GanaderiaAnimal.sexo == sex_filter)
         else:
             sex_filter = ""
+        type_filter = request.args.get("tipo", "").strip().lower()
+        if type_filter in GANADERIA_ANIMAL_TYPES:
+            query = query.join(GanaderiaAnimalClasificacion).filter(
+                GanaderiaAnimalClasificacion.tipo == type_filter
+            )
+        else:
+            type_filter = ""
         if search:
             term = f"%{search}%"
             query = query.filter(
@@ -3639,6 +3748,9 @@ def create_app():
             search=search,
             status_filter=status_filter,
             sex_filter=sex_filter,
+            type_filter=type_filter,
+            animal_types=GANADERIA_ANIMAL_TYPES,
+            animal_type_label=ganaderia_animal_type_label,
             age_label=ganaderia_animal_age_label,
             today=ganaderia_today(),
             moved=request.args.get("moved") == "1",
@@ -3839,7 +3951,7 @@ def create_app():
             finca_id=finca.id, animal_id=animal.id
         ).order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc()).all()
         latest_insemination = next(
-            (item for item in activities if item.tipo in {"inseminacion", "reproduccion"}),
+            (item for item in activities if item.tipo in GANADERIA_SERVICE_TYPES),
             None,
         )
         estimated_due_date = (
@@ -3868,8 +3980,34 @@ def create_app():
             if span > 0:
                 overall_gdp = round((float(weighings[-1].peso) - float(weighings[0].peso)) / span, 2)
         today = ganaderia_today()
+        sire_services = []
+        sire_calves = []
+        service_names = {}
+        if animal.tipo_animal == "reproductor":
+            sire_services = (
+                GanaderiaActividad.query.filter_by(finca_id=finca.id, tipo="monta", producto=animal.codigo)
+                .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
+                .all()
+            )
+            sire_calves = (
+                GanaderiaAnimal.query.filter_by(finca_id=finca.id, padre_codigo=animal.codigo)
+                .order_by(GanaderiaAnimal.fecha_nacimiento.desc(), GanaderiaAnimal.codigo.asc())
+                .all()
+            )
+            service_ids = {item.animal_id for item in sire_services if item.animal_id}
+            if service_ids:
+                service_names = {
+                    cow.id: cow.nombre or cow.codigo
+                    for cow in GanaderiaAnimal.query.filter(GanaderiaAnimal.id.in_(service_ids)).all()
+                }
         return render_template(
             "ganaderia_animal_detalle.html",
+            sires=ganaderia_farm_sires(finca.id),
+            sire_services=sire_services,
+            sire_calves=sire_calves,
+            service_names=service_names,
+            animal_types=GANADERIA_ANIMAL_TYPES,
+            animal_type_label=ganaderia_animal_type_label,
             weight_history=list(reversed(weight_history)),
             overall_gdp=overall_gdp,
             age_label=ganaderia_animal_age_label(animal.fecha_nacimiento, today),
@@ -3930,6 +4068,9 @@ def create_app():
             error = "Selecciona un estado valido."
         elif birth_date_raw and not birth_date:
             error = "La fecha de nacimiento no es valida."
+        animal_type = request.form.get("tipo_animal", animal.tipo_animal).strip()
+        if not error:
+            error = ganaderia_animal_type_error(animal_type, sex)
         if error:
             return redirect(url_for(
                 "ganaderia_animal_detalle",
@@ -3942,7 +4083,18 @@ def create_app():
         old_photo = animal.foto
         try:
             new_photo = save_animal_image(request.files.get("foto"))
+            if animal.codigo != code:
+                # Las montas guardan el arete del padron: se actualizan juntos.
+                GanaderiaActividad.query.filter_by(
+                    finca_id=finca.id, tipo="monta", producto=animal.codigo
+                ).update({"producto": code}, synchronize_session=False)
+                # Las crias tambien apuntan al arete de su padre o madre.
+                parent_field = "padre_codigo" if animal.sexo == "macho" else "madre_codigo"
+                GanaderiaAnimal.query.filter_by(
+                    finca_id=finca.id, **{parent_field: animal.codigo}
+                ).update({parent_field: code}, synchronize_session=False)
             animal.codigo = code
+            ganaderia_set_animal_type(animal, animal_type)
             animal.nombre = request.form.get("nombre", "").strip() or None
             animal.sexo = sex
             animal.raza = request.form.get("raza", "").strip() or None
@@ -4302,7 +4454,7 @@ def create_app():
         finca = ganaderia_get_accessible_farm_or_404(finca_id)
         allowed_types = {
             "pesaje", "vacunacion", "desparasitacion", "tratamiento",
-            "reproduccion", "inseminacion", "palpacion", "parto", "secado",
+            "reproduccion", "inseminacion", "monta", "palpacion", "parto", "secado",
             "destete", "identificacion", "movimiento", "visita", "manejo",
         }
         if request.method == "POST":
@@ -4319,10 +4471,49 @@ def create_app():
             raw_result = request.form.get("resultado", "").strip()
             palpation_results = {"prenada": "Preñada", "vacia": "Vacía", "dudosa": "Dudosa"}
             group_entries = []
+            is_batch = activity_mode in {"lote", "grupo"} and activity_type != "palpacion"
+            batch_animals = []
+            if is_batch or activity_mode == "finca":
+                animal = None
+                animal_id = None
+            sire_code = request.form.get("padron", "").strip()
+            if sire_code == "__otro__":
+                sire_code = request.form.get("padron_otro", "").strip()
+            if activity_type == "monta" and activity_date and not next_date:
+                next_date = activity_date + timedelta(days=GANADERIA_GESTATION_DAYS)
+            if is_batch:
+                batch_query = GanaderiaAnimal.query.filter_by(finca_id=finca.id, estado="activo")
+                if activity_mode == "lote":
+                    batch_query = batch_query.filter(
+                        GanaderiaAnimal.potrero_id == (request.form.get("potrero_id", type=int) or 0)
+                    )
+                else:
+                    batch_ids = [int(value) for value in request.form.getlist("animal_ids") if value.isdigit()]
+                    batch_query = batch_query.filter(GanaderiaAnimal.id.in_(batch_ids or [0]))
+                batch_animals = batch_query.all()
+                if activity_type in GANADERIA_FEMALE_TYPES:
+                    batch_animals = [
+                        item for item in batch_animals
+                        if item.sexo == "hembra" and item.tipo_animal != "ternero"
+                    ]
             if activity_type not in allowed_types:
                 error = "Selecciona un tipo de actividad valido."
             elif not activity_date:
                 error = "La fecha de la actividad es obligatoria."
+            elif is_batch and activity_type not in GANADERIA_GROUP_TYPES:
+                error = "Esta actividad se registra animal por animal."
+            elif is_batch and not batch_animals:
+                error = (
+                    "No hay hembras activas en la seleccion para esta actividad."
+                    if activity_type in GANADERIA_FEMALE_TYPES
+                    else "Selecciona un lote con animales o al menos un animal."
+                )
+            elif activity_type == "monta" and not is_batch and (not animal or animal.sexo != "hembra"):
+                error = "Selecciona la hembra que recibio la monta."
+            elif activity_type == "monta" and not sire_code:
+                error = "Indica el padron de la monta."
+            elif activity_type == "monta" and len(sire_code) > 140:
+                error = "El nombre del padron es demasiado largo."
             elif activity_type == "palpacion" and activity_mode == "grupal":
                 selected_ids = []
                 for raw_id in request.form.getlist("animal_ids"):
@@ -4426,23 +4617,32 @@ def create_app():
                             )
                         )
                 else:
-                    db.session.add(
-                        GanaderiaActividad(
-                            finca_id=finca.id,
-                            animal_id=animal.id if animal else None,
-                            tipo=activity_type,
-                            titulo=title or ganaderia_activity_label(activity_type),
-                            fecha=activity_date,
-                            proxima_fecha=next_date,
-                            producto=request.form.get("producto", "").strip() or None,
-                            dosis=request.form.get("dosis", "").strip() or None,
-                            peso=weight,
-                            resultado=result_value or None,
-                            observaciones=request.form.get("observaciones", "").strip() or None,
-                            realizada_por_user_id=current.id,
-                            fecha_registro=datetime.utcnow(),
-                        )
+                    # Un registro por animal: asi cada expediente conserva su historial.
+                    registered_at = datetime.utcnow().replace(microsecond=0)
+                    product = sire_code if activity_type == "monta" else request.form.get("producto", "").strip()
+                    target_ids = (
+                        [item.id for item in batch_animals]
+                        if is_batch
+                        else [animal.id if animal else None]
                     )
+                    for target_id in target_ids:
+                        db.session.add(
+                            GanaderiaActividad(
+                                finca_id=finca.id,
+                                animal_id=target_id,
+                                tipo=activity_type,
+                                titulo=title or ganaderia_activity_label(activity_type),
+                                fecha=activity_date,
+                                proxima_fecha=next_date,
+                                producto=product or None,
+                                dosis=request.form.get("dosis", "").strip() or None,
+                                peso=None if is_batch else weight,
+                                resultado=result_value or None,
+                                observaciones=request.form.get("observaciones", "").strip() or None,
+                                realizada_por_user_id=current.id,
+                                fecha_registro=registered_at,
+                            )
+                        )
                 if animal and activity_type == "pesaje" and weight is not None:
                     animal.peso_actual = weight
                 db.session.commit()
@@ -4460,13 +4660,24 @@ def create_app():
                 return redirect(url_for(target, **values))
             if animal:
                 return redirect(url_for("ganaderia_animal_detalle", finca_id=finca.id, animal_id=animal.id, activity_created="1"))
-            return redirect(url_for("ganaderia_actividades", finca_id=finca.id, created="1"))
+            return redirect(url_for(
+                "ganaderia_actividades", finca_id=finca.id, created=len(batch_animals) if is_batch else 1
+            ))
 
         animals = GanaderiaAnimal.query.filter_by(finca_id=finca.id, estado="activo").order_by(GanaderiaAnimal.codigo.asc()).all()
         activities = GanaderiaActividad.query.filter_by(finca_id=finca.id).order_by(
             GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc()
-        ).limit(100).all()
-        upcoming = ganaderia_pending_followups([finca.id])[:30]
+        ).limit(1000).all()
+        activities = ganaderia_collapse_batches(activities)[:100]
+        upcoming = ganaderia_collapse_batches(
+            ganaderia_pending_followups([finca.id]), keep_births=True
+        )[:30]
+        group_paddocks = GanaderiaPotrero.query.filter_by(finca_id=finca.id, activo=True).order_by(
+            GanaderiaPotrero.nombre.asc()
+        ).all()
+        animals_by_paddock = {}
+        for animal in animals:
+            animals_by_paddock[animal.potrero_id] = animals_by_paddock.get(animal.potrero_id, 0) + 1
         paddocks = GanaderiaPotrero.query.filter(
             GanaderiaPotrero.finca_id == finca.id,
             GanaderiaPotrero.activo.is_(True),
@@ -4501,7 +4712,7 @@ def create_app():
                 GanaderiaActividad.query.filter(
                     GanaderiaActividad.finca_id == finca.id,
                     GanaderiaActividad.animal_id.in_(animal_ids),
-                    GanaderiaActividad.tipo.in_(["inseminacion", "reproduccion"]),
+                    GanaderiaActividad.tipo.in_(GANADERIA_SERVICE_TYPES),
                 )
                 .order_by(
                     GanaderiaActividad.animal_id.asc(),
@@ -4517,6 +4728,9 @@ def create_app():
                 )
         return render_template(
             "ganaderia_actividades.html",
+            sires=ganaderia_farm_sires(finca.id),
+            group_paddocks=group_paddocks,
+            animals_by_paddock=animals_by_paddock,
             current=current,
             finca=finca,
             animals=animals,
@@ -4532,7 +4746,7 @@ def create_app():
             animal_names=animal_names,
             estimated_due_dates=estimated_due_dates,
             activity_label=ganaderia_activity_label,
-            created=request.args.get("created") == "1",
+            created=request.args.get("created", type=int) or 0,
             deleted=request.args.get("deleted") == "1",
             error=request.args.get("error"),
             selected_activity_type=request.args.get("activity_type", ""),
@@ -4680,6 +4894,17 @@ def create_app():
         )
         try:
             was_weighing = activity.tipo == "pesaje" and activity.peso is not None
+            if request.form.get("grupo") == "1" and ganaderia_batch_key(activity):
+                GanaderiaActividad.query.filter(
+                    GanaderiaActividad.finca_id == finca.id,
+                    GanaderiaActividad.animal_id.isnot(None),
+                    GanaderiaActividad.id != activity.id,
+                    GanaderiaActividad.tipo == activity.tipo,
+                    GanaderiaActividad.titulo == activity.titulo,
+                    GanaderiaActividad.fecha == activity.fecha,
+                    GanaderiaActividad.fecha_registro == activity.fecha_registro,
+                    GanaderiaActividad.realizada_por_user_id == activity.realizada_por_user_id,
+                ).delete(synchronize_session=False)
             db.session.delete(activity)
             db.session.flush()
             if animal and was_weighing:
@@ -4705,6 +4930,48 @@ def create_app():
             return redirect(url_for("ganaderia_animal_detalle", finca_id=finca.id, animal_id=animal.id, activity_deleted="1"))
         return redirect(url_for("ganaderia_actividades", finca_id=finca.id, deleted="1"))
 
+    @app.get("/ganaderia/fincas/<int:finca_id>/padrones")
+    @ganaderia_login_required
+    def ganaderia_padrones(finca_id):
+        current = ganaderia_current_user()
+        finca = ganaderia_get_accessible_farm_or_404(finca_id)
+        sires = ganaderia_farm_sires(finca.id)
+        codes = [sire.codigo for sire in sires]
+        services, last_service, calves = {}, {}, {}
+        if codes:
+            for code, total, last in (
+                db.session.query(
+                    GanaderiaActividad.producto,
+                    func.count(GanaderiaActividad.id),
+                    func.max(GanaderiaActividad.fecha),
+                )
+                .filter(
+                    GanaderiaActividad.finca_id == finca.id,
+                    GanaderiaActividad.tipo == "monta",
+                    GanaderiaActividad.producto.in_(codes),
+                )
+                .group_by(GanaderiaActividad.producto)
+                .all()
+            ):
+                services[code], last_service[code] = total, last
+            calves = dict(
+                db.session.query(GanaderiaAnimal.padre_codigo, func.count(GanaderiaAnimal.id))
+                .filter(GanaderiaAnimal.finca_id == finca.id, GanaderiaAnimal.padre_codigo.in_(codes))
+                .group_by(GanaderiaAnimal.padre_codigo)
+                .all()
+            )
+        return render_template(
+            "ganaderia_padrones.html",
+            current=current,
+            finca=finca,
+            sires=sires,
+            services=services,
+            last_service=last_service,
+            calves=calves,
+            age_label=ganaderia_animal_age_label,
+            today=ganaderia_today(),
+        )
+
     @app.get("/ganaderia/fincas/<int:finca_id>/animales.csv")
     @ganaderia_login_required
     def ganaderia_exportar_animales(finca_id):
@@ -4722,13 +4989,14 @@ def create_app():
         output = StringIO()
         writer = csv.writer(output)
         writer.writerow([
-            "Arete", "Nombre", "Sexo", "Raza", "Nacimiento", "Edad", "Peso actual (lb)",
+            "Arete", "Nombre", "Tipo", "Sexo", "Raza", "Nacimiento", "Edad", "Peso actual (lb)",
             "Espacio productivo", "Estado", "Madre", "Padre", "Procedencia", "Observaciones",
         ])
         for animal in animals:
             writer.writerow([
                 animal.codigo,
                 animal.nombre or "",
+                ganaderia_animal_type_label(animal),
                 "Hembra" if animal.sexo == "hembra" else "Macho",
                 animal.raza or "",
                 animal.fecha_nacimiento.strftime("%d/%m/%Y") if animal.fecha_nacimiento else "",

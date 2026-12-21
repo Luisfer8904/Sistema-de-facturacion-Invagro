@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Padrones de {{ finca.nombre }} | Invagro{% endblock %}
+{% block body_class %}portal-shell-page ganaderia-app-page no-chat{% endblock %}
+{% block content %}
+  <div class="ganaderia-shell">
+    {% set ganaderia_active = "fincas" %}{% set ganaderia_section = "animales" %}{% include "partials/ganaderia_sidebar.html" %}
+    <div class="ganaderia-main">
+      <header class="ganaderia-topbar"><button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button><div><small>{{ finca.nombre|upper }}</small><h1>Padrones</h1></div><a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}/animales">Volver a animales</a></header>
+      <main class="ganaderia-content">
+        <section class="ganaderia-animal-inventory">
+          <div class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading ganaderia-animal-heading">
+              <div><span>REPRODUCTORES</span><h2>Padrones de la finca</h2></div>
+              <div class="ganaderia-heading-actions"><strong>{{ sires|length }}</strong><a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/animales?new=1&amp;tipo_animal=reproductor">+ Nuevo padrón</a></div>
+            </div>
+            {% set type_filter = "reproductor" %}{% include "partials/ganaderia_animal_tabs.html" %}
+            <div class="ganaderia-sire-list">
+              {% for sire in sires %}
+                <a class="ganaderia-sire-card" href="/ganaderia/fincas/{{ finca.id }}/animales/{{ sire.id }}">
+                  {% if sire.foto %}<img class="ganaderia-animal-list-photo" src="{{ url_for('static', filename='uploads/animales/' ~ sire.foto) }}" alt="Foto de {{ sire.nombre or sire.codigo }}" />{% else %}<span class="ganaderia-animal-sex macho">M</span>{% endif %}
+                  <div class="ganaderia-sire-name"><strong>{{ sire.nombre or sire.codigo }}</strong><small>Arete {{ sire.codigo }} · {{ sire.raza or "Raza pendiente" }}{% if sire.fecha_nacimiento %} · {{ age_label(sire.fecha_nacimiento, today) or "" }}{% endif %}</small></div>
+                  <b aria-hidden="true">→</b>
+                  <dl><div><dt>Montas</dt><dd>{{ services.get(sire.codigo, 0) }}</dd></div><div><dt>Crías</dt><dd>{{ calves.get(sire.codigo, 0) }}</dd></div><div><dt>Última monta</dt><dd>{{ last_service[sire.codigo].strftime('%d/%m/%Y') if last_service.get(sire.codigo) else "—" }}</dd></div></dl>
+                </a>
+              {% else %}<div class="ganaderia-empty-state"><strong>Todavía no hay padrones</strong><p>Registra uno nuevo, o abre un macho que ya tengas, toca "Editar animal" y elige el tipo "Reproductor (padrón)".</p></div>{% endfor %}
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+{% endblock %}

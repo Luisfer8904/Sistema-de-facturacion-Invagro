@@ -1,0 +1,15 @@
+<label class="ganaderia-full-field">Tipo de animal<select name="tipo_animal" data-animal-type><option value="">Sin definir</option>{% for value, label in [("ternero", "Ternero / ternera"), ("vaquilla", "Vaquilla"), ("reproductor", "Reproductor (padrón)"), ("vaca_produccion", "Vaca en producción")] %}<option value="{{ value }}" {% if selected_animal_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<script>
+  /* El tipo define el sexo cuando solo aplica a uno. */
+  document.querySelectorAll("[data-animal-type]").forEach(function (typeSelect) {
+    if (typeSelect.dataset.ready) return;
+    typeSelect.dataset.ready = "1";
+    const sexByType = { vaquilla: "hembra", vaca_produccion: "hembra", reproductor: "macho" };
+    typeSelect.addEventListener("change", function () {
+      if (sexByType[typeSelect.value]) typeSelect.form.querySelector("select[name=sexo]").value = sexByType[typeSelect.value];
+    });
+    typeSelect.form.addEventListener("change", function (event) {
+      if (event.target.name === "sexo" && sexByType[typeSelect.value] && sexByType[typeSelect.value] !== event.target.value) typeSelect.value = "";
+    });
+  });
+</script>

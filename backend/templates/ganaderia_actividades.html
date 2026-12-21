@@ -7,16 +7,17 @@
     <div class="ganaderia-main">
       <header class="ganaderia-topbar"><button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button><div><small>{{ finca.nombre|upper }}</small><h1>Actividades</h1></div><a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}">Volver a la finca</a></header>
       <main class="ganaderia-content">
-        {% if created %}<div class="ganaderia-success">Actividad registrada correctamente.</div>{% endif %}{% if deleted %}<div class="ganaderia-success">Actividad eliminada.</div>{% endif %}{% if error %}<div class="form-error">{{ error }}</div>{% endif %}
-        <section class="ganaderia-agenda"><div><span>AGENDA</span><h2>Pendientes</h2><small class="ganaderia-field-hint">Una fecha programada se marca como atendida al registrar la siguiente actividad del mismo tipo.</small></div><div class="ganaderia-agenda-list">{% for item in upcoming %}<article class="{% if item.proxima_fecha < today %}overdue{% endif %}"><time>{{ item.proxima_fecha.strftime('%d/%m') }}</time><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ animal_names.get(item.animal_id, "Actividad de finca") }}{% if item.proxima_fecha < today %} · Vencida hace {{ (today - item.proxima_fecha).days }} días{% endif %}</small></div></article>{% else %}<div class="ganaderia-empty-inline">No hay actividades pendientes.</div>{% endfor %}</div></section>
+        {% if created %}<div class="ganaderia-success">{% if created > 1 %}Actividad registrada en {{ created }} animales.{% else %}Actividad registrada correctamente.{% endif %}</div>{% endif %}{% if deleted %}<div class="ganaderia-success">Actividad eliminada.</div>{% endif %}{% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+        <section class="ganaderia-agenda"><div><span>AGENDA</span><h2>Pendientes</h2><small class="ganaderia-field-hint">Una fecha programada se marca como atendida al registrar la siguiente actividad del mismo tipo.</small></div><div class="ganaderia-agenda-list">{% for item in upcoming %}<article class="{% if item.proxima_fecha < today %}overdue{% endif %}"><time>{{ item.proxima_fecha.strftime('%d/%m') }}</time><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ item.lote_count ~ " animales" if item.lote_count else animal_names.get(item.animal_id, "Actividad de finca") }}{% if item.proxima_fecha < today %} · Vencida hace {{ (today - item.proxima_fecha).days }} días{% endif %}</small></div></article>{% else %}<div class="ganaderia-empty-inline">No hay actividades pendientes.</div>{% endfor %}</div></section>
         {% if current.rol in ["superadmin", "veterinario", "finca"] %}
           <section class="ganaderia-activity-picker" id="registrar">
-            <div class="ganaderia-panel-heading"><div><span>NUEVO REGISTRO</span><h2>Selecciona una actividad</h2></div></div>
+            <div class="ganaderia-panel-heading"><div><span>NUEVO REGISTRO</span><h2>Selecciona una actividad</h2><small class="ganaderia-field-hint">Puedes registrarla a un animal, a un lote completo o a varios animales.</small></div></div>
             <div class="ganaderia-activity-types">
               <button type="button" data-type="pesaje" data-label="Pesaje" onclick="openActivityDialog(this)"><span>LB</span><strong>Pesaje</strong><small>Control de peso</small></button>
               <button type="button" data-type="vacunacion" data-label="Vacunación" onclick="openActivityDialog(this)"><span>VA</span><strong>Vacunación</strong><small>Plan sanitario</small></button>
               <button type="button" data-type="desparasitacion" data-label="Desparasitación" onclick="openActivityDialog(this)"><span>DP</span><strong>Desparasitación</strong><small>Control parasitario</small></button>
               <button type="button" data-type="tratamiento" data-label="Tratamiento" onclick="openActivityDialog(this)"><span>TR</span><strong>Tratamiento</strong><small>Atención clínica</small></button>
+              <button type="button" data-type="monta" data-label="Monta" onclick="openActivityDialog(this)"><span>MO</span><strong>Monta</strong><small>Servicio con padrón</small></button>
               <button type="button" data-type="inseminacion" data-label="Inseminación" onclick="openActivityDialog(this)"><span>IN</span><strong>Inseminación</strong><small>Registro reproductivo</small></button>
               {% if current.rol in ["superadmin", "veterinario"] %}
               <button type="button" data-type="palpacion" data-label="Palpación individual" onclick="openActivityDialog(this)"><span>PI</span><strong>Palpación individual</strong><small>Diagnóstico de una vaca</small></button>
@@ -46,7 +47,7 @@
             </div>
           </section>
         {% endif %}
-        <section class="ganaderia-user-list ganaderia-activity-log"><div class="ganaderia-panel-heading"><div><span>BITÁCORA</span><h2>Actividad reciente</h2></div><strong>{{ activities|length }}</strong></div><div class="ganaderia-activity-table">{% for item in activities %}<article><span class="ganaderia-timeline-dot {{ item.tipo }}"></span><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ animal_names.get(item.animal_id, "Toda la finca") }}</small></div><time>{{ item.fecha.strftime('%d/%m/%Y') }}</time>{% if item.proxima_fecha %}<em>Próxima {{ item.proxima_fecha.strftime('%d/%m/%Y') }}</em>{% else %}<span></span>{% endif %}{% if current.rol in ["superadmin", "veterinario"] or item.realizada_por_user_id == current.id %}<form method="post" action="/ganaderia/fincas/{{ finca.id }}/actividades/{{ item.id }}/eliminar" onsubmit="return confirm('¿Eliminar esta actividad? Esta acción no se puede deshacer.');"><button class="ganaderia-text-button" type="submit" aria-label="Eliminar actividad">Eliminar</button></form>{% endif %}</article>{% else %}<div class="ganaderia-empty-inline">No hay actividades registradas.</div>{% endfor %}</div></section>
+        <section class="ganaderia-user-list ganaderia-activity-log"><div class="ganaderia-panel-heading"><div><span>BITÁCORA</span><h2>Actividad reciente</h2></div><strong>{{ activities|length }}</strong></div><div class="ganaderia-activity-table">{% for item in activities %}<article><span class="ganaderia-timeline-dot {{ item.tipo }}"></span><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ item.lote_count ~ " animales" if item.lote_count else animal_names.get(item.animal_id, "Toda la finca") }}{% if item.tipo == "monta" and item.producto %} · Padrón {{ item.producto }}{% endif %}</small></div><time>{{ item.fecha.strftime('%d/%m/%Y') }}</time>{% if item.proxima_fecha %}<em>Próxima {{ item.proxima_fecha.strftime('%d/%m/%Y') }}</em>{% else %}<span></span>{% endif %}{% if current.rol in ["superadmin", "veterinario"] or item.realizada_por_user_id == current.id %}<form method="post" action="/ganaderia/fincas/{{ finca.id }}/actividades/{{ item.id }}/eliminar" onsubmit="return confirm('{% if item.lote_count %}¿Eliminar este registro de los {{ item.lote_count }} animales?{% else %}¿Eliminar esta actividad?{% endif %} Esta acción no se puede deshacer.');">{% if item.lote_count %}<input type="hidden" name="grupo" value="1" />{% endif %}<button class="ganaderia-text-button" type="submit" aria-label="Eliminar actividad">Eliminar</button></form>{% endif %}</article>{% else %}<div class="ganaderia-empty-inline">No hay actividades registradas.</div>{% endfor %}</div></section>
       </main>
     </div>
   </div>
@@ -54,7 +55,10 @@
     <dialog class="ganaderia-modal" id="activityDialog">
       <div class="ganaderia-modal-header"><div><span>NUEVA ACTIVIDAD</span><h2 id="activityDialogTitle">Registrar actividad</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('activityDialog').close()">×</button></div>
       <form class="ganaderia-animal-modal-form ganaderia-activity-modal-form" method="post">
-        <label class="ganaderia-full-field">Animal<select id="activityAnimalSelect" name="animal_id"><option value="">Actividad general de finca</option>{% for animal in animals %}<option value="{{ animal.id }}" data-estimated-due="{{ estimated_due_dates.get(animal.id, '') }}">{{ animal.codigo }} · {{ animal.nombre or "Sin nombre" }}</option>{% endfor %}</select></label>
+        <label class="ganaderia-full-field" id="activityModeField">¿A quién se aplica?<select id="activityModeSelect" name="modo"><option value="individual">Un animal</option><option value="lote">Un lote o potrero completo</option><option value="grupo">Varios animales</option><option value="finca">Toda la finca (un solo registro general)</option></select></label>
+        <label class="ganaderia-full-field" id="activityPaddockField" hidden>Lote o potrero<select id="activityPaddockSelect" name="potrero_id" disabled required><option value="">Selecciona</option>{% for paddock in group_paddocks %}<option value="{{ paddock.id }}">{{ paddock.nombre }} · {{ animals_by_paddock.get(paddock.id, 0) }} animales</option>{% endfor %}</select><small class="ganaderia-field-hint" id="activityFemaleHint" hidden>Se registra solo a las hembras del lote, sin contar terneras.</small></label>
+        <fieldset class="ganaderia-farm-checks ganaderia-full-field ganaderia-group-checks" id="activityGroupField" hidden disabled><legend>Marca los animales</legend>{% for animal in animals %}<label data-sexo="{{ animal.sexo }}" data-tipo="{{ animal.tipo_animal }}"><input type="checkbox" name="animal_ids" value="{{ animal.id }}" /> {{ animal.codigo }} · {{ animal.nombre or "Sin nombre" }}</label>{% else %}<small>No hay animales activos.</small>{% endfor %}</fieldset>
+        <label class="ganaderia-full-field" id="activityAnimalField">Animal<select id="activityAnimalSelect" name="animal_id"><option value="">Selecciona un animal</option>{% for animal in animals %}<option value="{{ animal.id }}" data-sexo="{{ animal.sexo }}" data-estimated-due="{{ estimated_due_dates.get(animal.id, '') }}">{{ animal.codigo }} · {{ animal.nombre or "Sin nombre" }}</option>{% endfor %}</select></label>
         {% set activity_type_locked = true %}{% include "partials/ganaderia_activity_fields.html" %}
         <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('activityDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar actividad</button></div>
       </form>
@@ -74,7 +78,7 @@
     <script>
       const activityLabels = {
         pesaje: "Pesaje", vacunacion: "Vacunación", desparasitacion: "Desparasitación",
-        tratamiento: "Tratamiento", inseminacion: "Inseminación", palpacion: "Palpación",
+        tratamiento: "Tratamiento", inseminacion: "Inseminación", monta: "Monta", palpacion: "Palpación",
         parto: "Parto", secado: "Secado", destete: "Destete", identificacion: "Identificación",
         visita: "Visita veterinaria", manejo: "Manejo general"
       };
@@ -89,8 +93,48 @@
       function openPalpationBatchDialog() {
         document.getElementById("palpationBatchDialog").showModal();
       }
+      const groupActivityTypes = ["vacunacion", "desparasitacion", "tratamiento", "inseminacion", "monta", "secado", "destete", "visita", "manejo"];
+      const femaleActivityTypes = ["inseminacion", "monta", "secado"];
+      const modeSelect = document.getElementById("activityModeSelect");
+      function updateActivityMode() {
+        const type = document.getElementById("activityTypeInput").value;
+        const mode = modeSelect.value;
+        const toggle = function (fieldId, control, show) {
+          document.getElementById(fieldId).hidden = !show;
+          control.disabled = !show;
+        };
+        const animalSelect = document.getElementById("activityAnimalSelect");
+        toggle("activityPaddockField", document.getElementById("activityPaddockSelect"), mode === "lote");
+        toggle("activityGroupField", document.getElementById("activityGroupField"), mode === "grupo");
+        toggle("activityAnimalField", animalSelect, mode === "individual");
+        animalSelect.required = mode === "individual";
+        document.getElementById("activityFemaleHint").hidden = !femaleActivityTypes.includes(type);
+        const weight = document.getElementById("activityWeightInput");
+        if (mode === "lote" || mode === "grupo") { weight.closest("label").hidden = true; weight.disabled = true; }
+        else { ganaderiaActivityFieldsFor(type); }
+      }
+      modeSelect.addEventListener("change", updateActivityMode);
       function configureActivityFields(type) {
         ganaderiaActivityFieldsFor(type);
+        const allowGroup = groupActivityTypes.includes(type);
+        const femalesOnly = femaleActivityTypes.includes(type);
+        const allowFarm = !["monta", "palpacion", "pesaje"].includes(type);
+        modeSelect.value = "individual";
+        modeSelect.querySelectorAll("option").forEach(function (option) {
+          const hide = (["lote", "grupo"].includes(option.value) && !allowGroup) || (option.value === "finca" && !allowFarm);
+          option.hidden = hide; option.disabled = hide;
+        });
+        document.getElementById("activityModeField").hidden = !allowGroup && !allowFarm;
+        document.querySelectorAll("#activityGroupField label[data-sexo]").forEach(function (row) {
+          const hide = femalesOnly && (row.dataset.sexo !== "hembra" || row.dataset.tipo === "ternero");
+          row.hidden = hide;
+          if (hide) row.querySelector("input").checked = false;
+        });
+        document.querySelectorAll("#activityAnimalSelect option[data-sexo]").forEach(function (option) {
+          const hide = femalesOnly && option.dataset.sexo !== "hembra";
+          option.hidden = hide; option.disabled = hide;
+        });
+        updateActivityMode();
         const isPalpation = type === "palpacion";
         const animalSelect = document.getElementById("activityAnimalSelect");
         const genericResult = document.getElementById("activityResultInput");
@@ -99,12 +143,11 @@
         const palpationResultField = document.getElementById("palpationResultField");
         const nextDateLabel = document.getElementById("activityNextDateLabel");
         const hint = document.getElementById("palpationDueHint");
-        animalSelect.required = isPalpation;
         genericResult.disabled = isPalpation;
         genericResultField.hidden = isPalpation;
         palpationResult.disabled = !isPalpation;
         palpationResultField.hidden = !isPalpation;
-        nextDateLabel.textContent = isPalpation ? "Fecha probable de parto" : "Próxima fecha";
+        nextDateLabel.textContent = isPalpation || type === "monta" ? "Fecha probable de parto" : "Próxima fecha";
         hint.hidden = !isPalpation;
         updatePalpationDueDate();
       }

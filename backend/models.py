@@ -194,10 +194,42 @@ class GanaderiaAnimal(db.Model):
     observaciones = db.Column(db.Text)
     fecha_registro = db.Column(db.DateTime)
 
+    clasificacion = db.relationship(
+        "GanaderiaAnimalClasificacion",
+        uselist=False,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def tipo_animal(self):
+        return self.clasificacion.tipo if self.clasificacion else ""
+
+
+class GanaderiaAnimalClasificacion(db.Model):
+    """Tipo de animal (ternero, vaquilla, reproductor o vaca en produccion).
+
+    Va en su propia tabla para no alterar la tabla de animales existente.
+    """
+
+    __tablename__ = "inva_ganaderia_animal_clasificacion"
+    __table_args__ = {"extend_existing": True}
+
+    animal_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_animales.id"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    tipo = db.Column(db.String(30), nullable=False, index=True)
+
 
 class GanaderiaActividad(db.Model):
     __tablename__ = "inva_ganaderia_actividades"
     __table_args__ = {"extend_existing": True}
+
+    # Cantidad de animales cuando se muestra un registro grupal como una sola linea.
+    lote_count = 0
 
     id = db.Column(db.Integer, primary_key=True)
     finca_id = db.Column(

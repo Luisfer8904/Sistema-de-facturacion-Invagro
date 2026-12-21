@@ -35,12 +35,12 @@
         </section>
         <section class="ganaderia-farm-summary-grid">
           <div class="ganaderia-user-list"><div class="ganaderia-panel-heading"><div><span>REPRODUCCIÓN</span><h2>Próximos partos</h2></div><strong>{{ upcoming_births|length }}</strong></div>{% for item in upcoming_births[:5] %}<a class="ganaderia-summary-line" href="/ganaderia/fincas/{{ finca.id }}/partos"><time>{{ item.proxima_fecha.strftime('%d/%m/%Y') }}</time><div><strong>{{ animal_names.get(item.animal_id, "Animal sin asignar") }}</strong><small>{{ item.titulo }}</small></div><b>→</b></a>{% else %}<div class="ganaderia-empty-inline">No hay partos programados.</div>{% endfor %}</div>
-          <div class="ganaderia-user-list"><div class="ganaderia-panel-heading"><div><span>BITÁCORA</span><h2>Actividad reciente</h2></div><strong>{{ recent_activities|length }}</strong></div>{% for item in recent_activities %}<a class="ganaderia-summary-line" href="/ganaderia/fincas/{{ finca.id }}/actividades"><time>{{ item.fecha.strftime('%d/%m') }}</time><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ animal_names.get(item.animal_id, "Toda la finca") }}</small></div><b>→</b></a>{% else %}<div class="ganaderia-empty-inline">No hay actividades registradas.</div>{% endfor %}</div>
+          <div class="ganaderia-user-list"><div class="ganaderia-panel-heading"><div><span>BITÁCORA</span><h2>Actividad reciente</h2></div><strong>{{ recent_activities|length }}</strong></div>{% for item in recent_activities %}<a class="ganaderia-summary-line" href="/ganaderia/fincas/{{ finca.id }}/actividades"><time>{{ item.fecha.strftime('%d/%m') }}</time><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ item.lote_count ~ " animales" if item.lote_count else animal_names.get(item.animal_id, "Toda la finca") }}</small></div><b>→</b></a>{% else %}<div class="ganaderia-empty-inline">No hay actividades registradas.</div>{% endfor %}</div>
         </section>
-        <section class="ganaderia-detail-grid ganaderia-contact-grid">
-          <article><span>Propietario</span><strong>{{ finca.propietario or "Pendiente" }}</strong></article>
-          <article><span>Teléfono</span><strong>{{ finca.telefono or "Pendiente" }}</strong></article>
-          <article><span>Ubicación</span><strong>{{ finca.ubicacion or "Pendiente" }}</strong></article>
+        <section class="ganaderia-contact-card">
+          <div><span>Propietario</span><strong>{{ finca.propietario or "Pendiente" }}</strong></div>
+          <div><span>Teléfono</span><strong>{{ finca.telefono or "Pendiente" }}</strong></div>
+          <div><span>Ubicación</span><strong>{{ finca.ubicacion or "Pendiente" }}</strong></div>
         </section>
         <section class="ganaderia-farm-management">
           <div class="ganaderia-user-list">

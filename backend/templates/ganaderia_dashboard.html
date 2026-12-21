@@ -36,7 +36,7 @@
 
         <section class="ganaderia-owner-kpis" aria-label="Indicadores de la finca">
           <a href="/ganaderia/fincas/{{ f.id }}/animales"><small>Animales</small><strong>{{ o.animals_total }}</strong><span>{{ o.females }} hembra{{ "s" if o.females != 1 else "" }} · {{ o.males }} macho{{ "s" if o.males != 1 else "" }}</span></a>
-          <a href="/ganaderia/fincas/{{ f.id }}/partos"><small>Preñadas</small><strong>{{ o.pregnant }}</strong><span>{% if o.pregnancy_rate is not none %}{{ o.pregnancy_rate }}% de vacas y novillas{% else %}Sin vacas registradas{% endif %}{% if o.served %} · {{ o.served }} servidas{% endif %}</span></a>
+          <a href="/ganaderia/fincas/{{ f.id }}/partos"><small>Preñadas</small><strong>{{ o.pregnant }}</strong><span>{% if o.pregnancy_rate is not none %}{{ o.pregnancy_rate }}% de vacas y vaquillas{% else %}Sin vacas registradas{% endif %}{% if o.served %} · {{ o.served }} servidas{% endif %}</span></a>
           <a href="/ganaderia/fincas/{{ f.id }}/partos"><small>Partos por atender</small><strong>{{ o.births_total }}</strong><span>{{ o.births_this_year }} parto{{ "s" if o.births_this_year != 1 else "" }} en {{ today.year }}</span></a>
           <a class="{% if o.overdue_total %}alert{% endif %}" href="/ganaderia/fincas/{{ f.id }}/actividades"><small>Vencidas</small><strong>{{ o.overdue_total }}</strong><span>{{ o.upcoming_total }} en los próximos 30 días</span></a>
           <a href="/ganaderia/fincas/{{ f.id }}/animales"><small>Peso promedio</small><strong>{{ (o.average_weight ~ " lb") if o.average_weight is not none else "—" }}</strong><span>{% if o.last_weighing %}Último pesaje {{ o.last_weighing.fecha.strftime('%d/%m/%Y') }}{% else %}Sin pesajes{% endif %}</span></a>
@@ -47,12 +47,12 @@
           <article class="ganaderia-dashboard-panel">
             <header><div><span>HATO</span><h2>Por categoría</h2></div><strong>{{ o.animals_total }}</strong></header>
             <div class="ganaderia-owner-categories">
-              {% for key, label in [("vacas", "Vacas"), ("novillas", "Novillas"), ("terneras", "Terneras"), ("toros", "Toros"), ("novillos", "Novillos"), ("terneros", "Terneros"), ("sin_edad", "Sin fecha de nacimiento")] %}
+              {% for key, label in [("vacas", "Vacas"), ("novillas", "Vaquillas"), ("terneras", "Terneras"), ("reproductores", "Padrones"), ("toros", "Toros"), ("novillos", "Novillos"), ("terneros", "Terneros"), ("sin_edad", "Sin fecha de nacimiento")] %}
                 {% if o.categories[key] %}<div><span>{{ label }}</span><b>{{ o.categories[key] }}</b></div>{% endif %}
               {% endfor %}
               {% if not o.animals_total %}<div class="ganaderia-dashboard-empty"><strong>Sin animales activos</strong><span>Toca "+ Nuevo animal" para registrar el primero.</span></div>{% endif %}
             </div>
-            <p class="ganaderia-owner-note">Terneros: menos de 1 año · Novillos: 1 a 2 años · Adultos: más de 2 años.</p>
+            <p class="ganaderia-owner-note">Se usa el tipo asignado a cada animal. Si no tiene tipo, se estima por su edad.</p>
           </article>
 
           <article class="ganaderia-dashboard-panel">
@@ -73,9 +73,9 @@
             <header><div><span>SANIDAD Y MANEJO</span><h2>Pendientes</h2></div><strong>{{ o.overdue_total + o.upcoming_total }}</strong></header>
             <div class="ganaderia-dashboard-list">
               {% for item in o.overdue + o.upcoming %}
-                <a href="/ganaderia/fincas/{{ f.id }}{% if item.animal_id %}/animales/{{ item.animal_id }}{% else %}/actividades{% endif %}">
+                <a href="/ganaderia/fincas/{{ f.id }}{% if item.animal_id and not item.lote_count %}/animales/{{ item.animal_id }}{% else %}/actividades{% endif %}">
                   <time datetime="{{ item.proxima_fecha.isoformat() }}"><b>{{ item.proxima_fecha.strftime('%d') }}</b><span>{{ item.proxima_fecha.strftime('%m/%Y') }}</span></time>
-                  <div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ o.names.get(item.animal_id, "Toda la finca") }}</small></div>
+                  <div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ item.lote_count ~ " animales" if item.lote_count else o.names.get(item.animal_id, "Toda la finca") }}</small></div>
                   <span class="ganaderia-list-type{% if item.proxima_fecha < today %} overdue{% endif %}">{{ "Vencida" if item.proxima_fecha < today else "Próxima" }}</span>
                   <b aria-hidden="true">→</b>
                 </a>
@@ -100,9 +100,9 @@
             <header><div><span>BITÁCORA</span><h2>Lo último en la finca</h2></div><strong>{{ o.recent|length }}</strong></header>
             <div class="ganaderia-dashboard-list recent">
               {% for activity in o.recent %}
-                <a href="/ganaderia/fincas/{{ f.id }}{% if activity.animal_id %}/animales/{{ activity.animal_id }}{% else %}/actividades{% endif %}">
+                <a href="/ganaderia/fincas/{{ f.id }}{% if activity.animal_id and not activity.lote_count %}/animales/{{ activity.animal_id }}{% else %}/actividades{% endif %}">
                   <span class="ganaderia-activity-mark">{{ activity.tipo[:2]|upper }}</span>
-                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_label(activity.tipo) }} · {{ o.names.get(activity.animal_id, "Toda la finca") }}{% if activity.resultado %} · {{ activity.resultado }}{% endif %}</small></div>
+                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_label(activity.tipo) }} · {{ activity.lote_count ~ " animales" if activity.lote_count else o.names.get(activity.animal_id, "Toda la finca") }}{% if activity.resultado %} · {{ activity.resultado }}{% endif %}</small></div>
                   <time datetime="{{ activity.fecha.isoformat() }}">{{ activity.fecha.strftime('%d/%m/%Y') }}</time>
                   <b aria-hidden="true">→</b>
                 </a>
@@ -197,9 +197,9 @@
               {% for activity in overdue_activities %}
                 {% set activity_farm = farms_by_id.get(activity.finca_id) %}
                 {% set activity_animal = animals_by_id.get(activity.animal_id) %}
-                <a href="/ganaderia/fincas/{{ activity.finca_id }}{% if activity_animal %}/animales/{{ activity_animal.id }}{% else %}/actividades{% endif %}">
+                <a href="/ganaderia/fincas/{{ activity.finca_id }}{% if activity_animal and not activity.lote_count %}/animales/{{ activity_animal.id }}{% else %}/actividades{% endif %}">
                   <time datetime="{{ activity.proxima_fecha.isoformat() }}"><b>{{ activity.proxima_fecha.strftime('%d') }}</b><span>{{ activity.proxima_fecha.strftime('%m/%Y') }}</span></time>
-                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_farm.nombre if activity_farm else "Finca" }}{% if activity_animal %} · {{ activity_animal.nombre or activity_animal.codigo }}{% endif %} · hace {{ (today - activity.proxima_fecha).days }} días</small></div>
+                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_farm.nombre if activity_farm else "Finca" }}{% if activity.lote_count %} · {{ activity.lote_count }} animales{% elif activity_animal %} · {{ activity_animal.nombre or activity_animal.codigo }}{% endif %} · hace {{ (today - activity.proxima_fecha).days }} días</small></div>
                   <span class="ganaderia-list-type overdue">Vencida</span>
                   <b aria-hidden="true">→</b>
                 </a>
@@ -216,9 +216,9 @@
               {% for activity in upcoming_activities %}
                 {% set activity_farm = farms_by_id.get(activity.finca_id) %}
                 {% set activity_animal = animals_by_id.get(activity.animal_id) %}
-                <a href="/ganaderia/fincas/{{ activity.finca_id }}{% if activity_animal %}/animales/{{ activity_animal.id }}{% else %}/actividades{% endif %}">
+                <a href="/ganaderia/fincas/{{ activity.finca_id }}{% if activity_animal and not activity.lote_count %}/animales/{{ activity_animal.id }}{% else %}/actividades{% endif %}">
                   <time datetime="{{ activity.proxima_fecha.isoformat() }}"><b>{{ activity.proxima_fecha.strftime('%d') }}</b><span>{{ activity.proxima_fecha.strftime('%m/%Y') }}</span></time>
-                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_farm.nombre if activity_farm else "Finca" }}{% if activity_animal %} · {{ activity_animal.nombre or activity_animal.codigo }}{% endif %}</small></div>
+                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_farm.nombre if activity_farm else "Finca" }}{% if activity.lote_count %} · {{ activity.lote_count }} animales{% elif activity_animal %} · {{ activity_animal.nombre or activity_animal.codigo }}{% endif %}</small></div>
                   <span class="ganaderia-list-type">{{ activity.tipo|replace('_', ' ')|title }}</span>
                   <b aria-hidden="true">→</b>
                 </a>
@@ -237,9 +237,9 @@
               {% for activity in recent_activities %}
                 {% set activity_farm = farms_by_id.get(activity.finca_id) %}
                 {% set activity_animal = animals_by_id.get(activity.animal_id) %}
-                <a href="/ganaderia/fincas/{{ activity.finca_id }}{% if activity_animal %}/animales/{{ activity_animal.id }}{% else %}/actividades{% endif %}">
+                <a href="/ganaderia/fincas/{{ activity.finca_id }}{% if activity_animal and not activity.lote_count %}/animales/{{ activity_animal.id }}{% else %}/actividades{% endif %}">
                   <span class="ganaderia-activity-mark">{{ activity.tipo[:2]|upper }}</span>
-                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_farm.nombre if activity_farm else "Finca" }}{% if activity_animal %} · {{ activity_animal.nombre or activity_animal.codigo }}{% endif %}</small></div>
+                  <div><strong>{{ activity.titulo }}</strong><small>{{ activity_farm.nombre if activity_farm else "Finca" }}{% if activity.lote_count %} · {{ activity.lote_count }} animales{% elif activity_animal %} · {{ activity_animal.nombre or activity_animal.codigo }}{% endif %}</small></div>
                   <time datetime="{{ activity.fecha.isoformat() }}">{{ activity.fecha.strftime('%d/%m/%Y') }}</time>
                   <b aria-hidden="true">→</b>
                 </a>
