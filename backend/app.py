@@ -77,7 +77,7 @@ from models import (
     GanaderiaFincaUsuario,
     GanaderiaActividad,
     GanaderiaAnimal,
-    GanaderiaAnimalClasificacion,
+    GanaderiaAnimalFicha,
     GanaderiaPalpacionDetalle,
     GanaderiaPalpacionLote,
     GanaderiaPotrero,
@@ -2573,22 +2573,71 @@ def create_app():
             return f"El tipo {GANADERIA_ANIMAL_TYPES[animal_type]} solo aplica a {'hembras' if required_sex == 'hembra' else 'machos'}."
         return None
 
-    def ganaderia_set_animal_type(animal, animal_type):
-        if not animal_type:
-            animal.clasificacion = None
-        elif animal.clasificacion:
-            animal.clasificacion.tipo = animal_type
-        else:
-            animal.clasificacion = GanaderiaAnimalClasificacion(tipo=animal_type)
+    GANADERIA_ORIGINS = {"parto": "Parto en la finca", "compra": "Compra"}
+
+    def ganaderia_animal_record(animal):
+        if not animal.ficha:
+            animal.ficha = GanaderiaAnimalFicha()
+        return animal.ficha
+
+    def ganaderia_parse_weight(raw_value):
+        """Devuelve (peso, error) a partir de lo escrito en un formulario."""
+        raw_value = (raw_value or "").strip()
+        if not raw_value:
+            return None, None
+        try:
+            weight = Decimal(raw_value)
+        except Exception:
+            return None, "El peso debe ser un numero valido."
+        if not weight.is_finite() or weight < 0 or weight >= 100000:
+            return None, "El peso debe ser un numero valido."
+        return weight, None
+
+    def ganaderia_calf_code(finca_id, mother):
+        """Arete provisional cuando la cria todavia no tiene uno."""
+        number = 1
+        while True:
+            code = f"{mother.codigo[:50]}-C{number}"
+            if not GanaderiaAnimal.query.filter_by(finca_id=finca_id, codigo=code).first():
+                return code
+            number += 1
+
+    def ganaderia_last_sires(finca_id):
+        """Ultimo padron con el que se sirvio a cada hembra."""
+        result = {}
+        for animal_id, sire in (
+            db.session.query(GanaderiaActividad.animal_id, GanaderiaActividad.producto)
+            .filter(
+                GanaderiaActividad.finca_id == finca_id,
+                GanaderiaActividad.tipo == "monta",
+                GanaderiaActividad.animal_id.isnot(None),
+            )
+            .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
+            .all()
+        ):
+            result.setdefault(animal_id, sire or "")
+        return result
+
+    def ganaderia_parent_options(finca_id):
+        """Hembras y machos de la finca para sugerir madre y padre."""
+        options = {"hembra": [], "macho": []}
+        for animal in (
+            GanaderiaAnimal.query.filter_by(finca_id=finca_id)
+            .order_by(GanaderiaAnimal.codigo.asc())
+            .all()
+        ):
+            if animal.tipo_animal != "ternero" and animal.sexo in options:
+                options[animal.sexo].append(animal)
+        return options
 
     def ganaderia_farm_sires(finca_id):
         """Padrones activos de la finca."""
         return (
-            GanaderiaAnimal.query.join(GanaderiaAnimalClasificacion)
+            GanaderiaAnimal.query.join(GanaderiaAnimalFicha)
             .filter(
                 GanaderiaAnimal.finca_id == finca_id,
                 GanaderiaAnimal.estado == "activo",
-                GanaderiaAnimalClasificacion.tipo == "reproductor",
+                GanaderiaAnimalFicha.tipo == "reproductor",
             )
             .order_by(GanaderiaAnimal.codigo.asc())
             .all()
@@ -3631,6 +3680,8 @@ def create_app():
             "potrero_id": request.args.get("potrero_id", "").strip(),
             "observaciones": "",
             "tipo_animal": request.args.get("tipo_animal", "").strip(),
+            "origen": "",
+            "peso_nacimiento": "",
         }
         if form_values["tipo_animal"] == "reproductor":
             form_values["sexo"] = "macho"
@@ -3640,14 +3691,21 @@ def create_app():
             birth_date = parse_optional_date(form_values["fecha_nacimiento"])
             paddock_id = int(form_values["potrero_id"]) if form_values["potrero_id"].isdigit() else None
             paddock = GanaderiaPotrero.query.filter_by(id=paddock_id, finca_id=finca.id).first() if paddock_id else None
-            try:
-                weight = Decimal(form_values["peso_actual"]) if form_values["peso_actual"] else None
-            except Exception:
-                weight = None
-                error = "El peso debe ser un numero valido."
+            weight, weight_error = ganaderia_parse_weight(form_values["peso_actual"])
+            birth_weight, birth_weight_error = ganaderia_parse_weight(form_values["peso_nacimiento"])
+            error = weight_error or birth_weight_error
+            origin = form_values["origen"]
+            # Solo se guardan los datos que corresponden al origen elegido.
+            if origin == "parto":
+                form_values["procedencia"] = ""
+            elif origin == "compra":
+                form_values["madre_codigo"] = form_values["padre_codigo"] = ""
+                birth_weight = None
 
             if not form_values["codigo"]:
                 error = "El codigo o arete es obligatorio."
+            elif origin not in GANADERIA_ORIGINS:
+                error = "Indica si el animal es de parto o de compra."
             elif form_values["fecha_nacimiento"] and not birth_date:
                 error = "La fecha de nacimiento no es valida."
             elif paddock_id and not paddock:
@@ -3678,8 +3736,26 @@ def create_app():
                         observaciones=form_values["observaciones"] or None,
                         fecha_registro=datetime.utcnow(),
                     )
-                    ganaderia_set_animal_type(animal, form_values["tipo_animal"])
+                    record = ganaderia_animal_record(animal)
+                    record.tipo = form_values["tipo_animal"] or None
+                    record.origen = origin
+                    record.peso_nacimiento = birth_weight
+                    if weight is None and birth_weight is not None:
+                        animal.peso_actual = birth_weight
                     db.session.add(animal)
+                    db.session.flush()
+                    if weight is not None:
+                        # Primer punto del historial de pesos.
+                        db.session.add(GanaderiaActividad(
+                            finca_id=finca.id,
+                            animal_id=animal.id,
+                            tipo="pesaje",
+                            titulo="Peso al registrar",
+                            fecha=ganaderia_today(),
+                            peso=weight,
+                            realizada_por_user_id=current.id,
+                            fecha_registro=datetime.utcnow(),
+                        ))
                     db.session.commit()
                     return redirect(url_for("ganaderia_animal_detalle", finca_id=finca.id, animal_id=animal.id, created="1"))
                 except ValueError as exc:
@@ -3703,8 +3779,8 @@ def create_app():
             sex_filter = ""
         type_filter = request.args.get("tipo", "").strip().lower()
         if type_filter in GANADERIA_ANIMAL_TYPES:
-            query = query.join(GanaderiaAnimalClasificacion).filter(
-                GanaderiaAnimalClasificacion.tipo == type_filter
+            query = query.join(GanaderiaAnimalFicha).filter(
+                GanaderiaAnimalFicha.tipo == type_filter
             )
         else:
             type_filter = ""
@@ -3749,6 +3825,7 @@ def create_app():
             status_filter=status_filter,
             sex_filter=sex_filter,
             type_filter=type_filter,
+            parent_options=ganaderia_parent_options(finca.id),
             animal_types=GANADERIA_ANIMAL_TYPES,
             animal_type_label=ganaderia_animal_type_label,
             age_label=ganaderia_animal_age_label,
@@ -3963,35 +4040,52 @@ def create_app():
             (item for item in activities if item.tipo == "pesaje" and item.peso is not None),
             key=lambda item: (item.fecha, item.id),
         )
+        # Puntos (fecha, peso, etiqueta): el peso al nacer abre el historial.
+        weight_points = [(item.fecha, float(item.peso), item.titulo) for item in weighings]
+        if animal.peso_nacimiento is not None and animal.fecha_nacimiento and (
+            not weight_points or animal.fecha_nacimiento <= weight_points[0][0]
+        ):
+            weight_points.insert(0, (animal.fecha_nacimiento, float(animal.peso_nacimiento), "Al nacer"))
         weight_history = []
         previous = None
-        for item in weighings:
-            entry = {"activity": item, "peso": float(item.peso), "ganancia": None, "gdp": None}
+        for item in weight_points:
+            entry = {"fecha": item[0], "peso": item[1], "etiqueta": item[2], "ganancia": None, "gdp": None}
             if previous:
-                days = (item.fecha - previous.fecha).days
-                gain = float(item.peso) - float(previous.peso)
+                days = (item[0] - previous[0]).days
+                gain = item[1] - previous[1]
                 entry["ganancia"] = round(gain, 1)
                 entry["gdp"] = round(gain / days, 2) if days > 0 else None
             weight_history.append(entry)
             previous = item
         overall_gdp = None
-        if len(weighings) >= 2:
-            span = (weighings[-1].fecha - weighings[0].fecha).days
+        if len(weight_points) >= 2:
+            span = (weight_points[-1][0] - weight_points[0][0]).days
             if span > 0:
-                overall_gdp = round((float(weighings[-1].peso) - float(weighings[0].peso)) / span, 2)
+                overall_gdp = round((weight_points[-1][1] - weight_points[0][1]) / span, 2)
         today = ganaderia_today()
         sire_services = []
-        sire_calves = []
         service_names = {}
+        parent_filter = {"padre_codigo" if animal.sexo == "macho" else "madre_codigo": animal.codigo}
+        calves = (
+            GanaderiaAnimal.query.filter_by(finca_id=finca.id, **parent_filter)
+            .order_by(GanaderiaAnimal.fecha_nacimiento.desc(), GanaderiaAnimal.codigo.asc())
+            .all()
+        )
+        parent_codes = [code for code in (animal.madre_codigo, animal.padre_codigo) if code]
+        parents = {
+            parent.codigo: parent
+            for parent in (
+                GanaderiaAnimal.query.filter(
+                    GanaderiaAnimal.finca_id == finca.id, GanaderiaAnimal.codigo.in_(parent_codes)
+                ).all()
+                if parent_codes
+                else []
+            )
+        }
         if animal.tipo_animal == "reproductor":
             sire_services = (
                 GanaderiaActividad.query.filter_by(finca_id=finca.id, tipo="monta", producto=animal.codigo)
                 .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
-                .all()
-            )
-            sire_calves = (
-                GanaderiaAnimal.query.filter_by(finca_id=finca.id, padre_codigo=animal.codigo)
-                .order_by(GanaderiaAnimal.fecha_nacimiento.desc(), GanaderiaAnimal.codigo.asc())
                 .all()
             )
             service_ids = {item.animal_id for item in sire_services if item.animal_id}
@@ -4004,7 +4098,16 @@ def create_app():
             "ganaderia_animal_detalle.html",
             sires=ganaderia_farm_sires(finca.id),
             sire_services=sire_services,
-            sire_calves=sire_calves,
+            calves=calves,
+            parents=parents,
+            born=request.args.get("born") == "1",
+            origins=GANADERIA_ORIGINS,
+            parent_options=ganaderia_parent_options(finca.id),
+            last_sires=ganaderia_last_sires(finca.id),
+            weight_points=[
+                {"fecha": item[0].isoformat(), "peso": item[1], "etiqueta": item[2]}
+                for item in weight_points
+            ],
             service_names=service_names,
             animal_types=GANADERIA_ANIMAL_TYPES,
             animal_type_label=ganaderia_animal_type_label,
@@ -4069,8 +4172,12 @@ def create_app():
         elif birth_date_raw and not birth_date:
             error = "La fecha de nacimiento no es valida."
         animal_type = request.form.get("tipo_animal", animal.tipo_animal).strip()
+        origin = request.form.get("origen", animal.origen).strip()
+        birth_weight, birth_weight_error = ganaderia_parse_weight(request.form.get("peso_nacimiento", ""))
         if not error:
-            error = ganaderia_animal_type_error(animal_type, sex)
+            error = birth_weight_error or ganaderia_animal_type_error(animal_type, sex)
+        if not error and origin and origin not in GANADERIA_ORIGINS:
+            error = "Indica si el animal es de parto o de compra."
         if error:
             return redirect(url_for(
                 "ganaderia_animal_detalle",
@@ -4094,15 +4201,22 @@ def create_app():
                     finca_id=finca.id, **{parent_field: animal.codigo}
                 ).update({parent_field: code}, synchronize_session=False)
             animal.codigo = code
-            ganaderia_set_animal_type(animal, animal_type)
+            record = ganaderia_animal_record(animal)
+            record.tipo = animal_type or None
+            record.origen = origin or None
+            if "peso_nacimiento" in request.form:
+                record.peso_nacimiento = birth_weight
             animal.nombre = request.form.get("nombre", "").strip() or None
             animal.sexo = sex
             animal.raza = request.form.get("raza", "").strip() or None
             animal.fecha_nacimiento = birth_date
             animal.peso_actual = weight
-            animal.procedencia = request.form.get("procedencia", "").strip() or None
-            animal.madre_codigo = request.form.get("madre_codigo", "").strip() or None
-            animal.padre_codigo = request.form.get("padre_codigo", "").strip() or None
+            if "procedencia" in request.form:
+                animal.procedencia = request.form["procedencia"].strip() or None
+            if "madre_codigo" in request.form:
+                animal.madre_codigo = request.form["madre_codigo"].strip() or None
+            if "padre_codigo" in request.form:
+                animal.padre_codigo = request.form["padre_codigo"].strip() or None
             if new_photo:
                 animal.foto = new_photo
             animal.estado = status
@@ -4479,6 +4593,24 @@ def create_app():
             sire_code = request.form.get("padron", "").strip()
             if sire_code == "__otro__":
                 sire_code = request.form.get("padron_otro", "").strip()
+            calf = None
+            calf_error = None
+            if activity_type == "parto":
+                next_date = None
+                calf_alive = request.form.get("cria_estado", "viva") != "muerta"
+                calf_sex = request.form.get("cria_sexo", "").strip().lower()
+                calf_code = request.form.get("cria_codigo", "").strip()
+                calf_weight, calf_error = ganaderia_parse_weight(request.form.get("cria_peso", ""))
+                if not animal or animal.sexo != "hembra":
+                    calf_error = "Selecciona la madre que pario."
+                elif calf_sex not in {"hembra", "macho"} and calf_alive:
+                    calf_error = "Indica el sexo de la cria."
+                elif len(calf_code) > 60 or len(sire_code) > 60:
+                    calf_error = "El arete es demasiado largo."
+                elif calf_alive and calf_code and GanaderiaAnimal.query.filter_by(
+                    finca_id=finca.id, codigo=calf_code
+                ).first():
+                    calf_error = "Ya existe un animal con el arete de la cria."
             if activity_type == "monta" and activity_date and not next_date:
                 next_date = activity_date + timedelta(days=GANADERIA_GESTATION_DAYS)
             if is_batch:
@@ -4500,6 +4632,8 @@ def create_app():
                 error = "Selecciona un tipo de actividad valido."
             elif not activity_date:
                 error = "La fecha de la actividad es obligatoria."
+            elif calf_error:
+                error = calf_error
             elif is_batch and activity_type not in GANADERIA_GROUP_TYPES:
                 error = "Esta actividad se registra animal por animal."
             elif is_batch and not batch_animals:
@@ -4619,6 +4753,33 @@ def create_app():
                 else:
                     # Un registro por animal: asi cada expediente conserva su historial.
                     registered_at = datetime.utcnow().replace(microsecond=0)
+                    if activity_type == "parto":
+                        sex_label = {"hembra": "Hembra", "macho": "Macho"}.get(calf_sex, "Cría")
+                        weight = None
+                        if calf_alive:
+                            calf = GanaderiaAnimal(
+                                finca_id=finca.id,
+                                potrero_id=animal.potrero_id,
+                                codigo=calf_code or ganaderia_calf_code(finca.id, animal),
+                                nombre=request.form.get("cria_nombre", "").strip()[:120] or None,
+                                sexo=calf_sex,
+                                fecha_nacimiento=activity_date,
+                                peso_actual=calf_weight,
+                                madre_codigo=animal.codigo,
+                                padre_codigo=sire_code or None,
+                                estado="activo",
+                                fecha_registro=registered_at,
+                            )
+                            calf.ficha = GanaderiaAnimalFicha(
+                                tipo="ternero", origen="parto", peso_nacimiento=calf_weight
+                            )
+                            db.session.add(calf)
+                            result_value = f"Cría viva · {sex_label} · Arete {calf.codigo}"
+                        else:
+                            result_value = f"Nació muerta · {sex_label}" if calf_sex else "Nació muerta"
+                        if animal.tipo_animal == "vaquilla":
+                            # Al parir deja de ser vaquilla.
+                            animal.ficha.tipo = "vaca_produccion"
                     product = sire_code if activity_type == "monta" else request.form.get("producto", "").strip()
                     target_ids = (
                         [item.id for item in batch_animals]
@@ -4658,6 +4819,8 @@ def create_app():
                 if animal:
                     values["animal_id"] = animal.id
                 return redirect(url_for(target, **values))
+            if calf:
+                return redirect(url_for("ganaderia_animal_detalle", finca_id=finca.id, animal_id=calf.id, born="1"))
             if animal:
                 return redirect(url_for("ganaderia_animal_detalle", finca_id=finca.id, animal_id=animal.id, activity_created="1"))
             return redirect(url_for(
@@ -4729,6 +4892,7 @@ def create_app():
         return render_template(
             "ganaderia_actividades.html",
             sires=ganaderia_farm_sires(finca.id),
+            last_sires=ganaderia_last_sires(finca.id),
             group_paddocks=group_paddocks,
             animals_by_paddock=animals_by_paddock,
             current=current,
@@ -4990,7 +5154,7 @@ def create_app():
         writer = csv.writer(output)
         writer.writerow([
             "Arete", "Nombre", "Tipo", "Sexo", "Raza", "Nacimiento", "Edad", "Peso actual (lb)",
-            "Espacio productivo", "Estado", "Madre", "Padre", "Procedencia", "Observaciones",
+            "Espacio productivo", "Estado", "Origen", "Peso al nacer (lb)", "Madre", "Padre", "Procedencia", "Observaciones",
         ])
         for animal in animals:
             writer.writerow([
@@ -5004,6 +5168,8 @@ def create_app():
                 f"{animal.peso_actual:.2f}" if animal.peso_actual is not None else "",
                 paddock_names.get(animal.potrero_id, ""),
                 (animal.estado or "").capitalize(),
+                GANADERIA_ORIGINS.get(animal.origen, ""),
+                f"{animal.peso_nacimiento:.2f}" if animal.peso_nacimiento is not None else "",
                 animal.madre_codigo or "",
                 animal.padre_codigo or "",
                 animal.procedencia or "",

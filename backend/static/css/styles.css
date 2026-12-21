@@ -10071,3 +10071,34 @@ a.cd-item-main { color: inherit; text-decoration: none; }
 }
 .ganaderia-animal-tabs { scrollbar-width: none; }
 .ganaderia-animal-tabs::-webkit-scrollbar { display: none; }
+
+/* Expediente del animal: gráfica de pesos, origen y crías */
+.ganaderia-animal-row { position: relative; }
+.ganaderia-stretched-link::after { content: ""; position: absolute; inset: 0; }
+.ganaderia-animal-row .ganaderia-move-button { position: relative; z-index: 1; }
+.ganaderia-link-button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+#acciones, #pesos { scroll-margin-top: 80px; }
+.ganaderia-animal-facts article a { color: #2f654f; }
+.ganaderia-weight-chart { margin: 4px 0 18px; }
+.ganaderia-weight-chart figcaption { margin-bottom: 8px; color: #6f7e76; font-size: .8rem; }
+.ganaderia-weight-plot { position: relative; }
+.ganaderia-weight-plot svg { display: block; overflow: visible; touch-action: pan-y; outline-offset: 4px; }
+.ganaderia-weight-plot .grid { stroke: #e7ece8; stroke-width: 1; }
+.ganaderia-weight-plot .crosshair { stroke: #9aa8a0; stroke-width: 1; }
+.ganaderia-weight-plot .line { fill: none; stroke: #0f8a56; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ganaderia-weight-plot .dot { fill: #0f8a56; stroke: #fff; stroke-width: 2; }
+.ganaderia-weight-plot .dot.active { r: 7px; }
+.ganaderia-weight-plot text.axis { fill: #6f7e76; font-size: 12px; }
+.ganaderia-weight-plot text.value { fill: #1d382c; font-size: 13px; font-weight: 800; }
+.ganaderia-weight-tooltip { position: absolute; padding: 8px 12px; display: grid; gap: 2px; color: #1d382c; background: #fff; border: 1px solid #cfd9d2; border-radius: 8px; box-shadow: 0 6px 18px rgba(23,61,47,.16); pointer-events: none; white-space: nowrap; }
+.ganaderia-weight-tooltip[hidden] { display: none; }
+.ganaderia-weight-tooltip span { color: #6f7e76; font-size: .76rem; }
+.ganaderia-calf-fields { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 14px; display: grid; gap: 12px; background: #f6f9f7; border: 1px solid #cfd9d2; border-radius: 8px; }
+.ganaderia-calf-fields legend { padding: 0 6px; color: #2f654f; font-size: .86rem; font-weight: 800; }
+.ganaderia-calf-fields label { display: grid; gap: 7px; color: #46564d; font-size: .82rem; font-weight: 800; }
+.ganaderia-calf-alive { display: grid; gap: 12px; }
+@media (max-width: 700px) {
+  .ganaderia-animal-facts { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ganaderia-animal-facts article { padding: 14px; gap: 6px; }
+}
+@media (min-width: 981px) { .ganaderia-animal-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

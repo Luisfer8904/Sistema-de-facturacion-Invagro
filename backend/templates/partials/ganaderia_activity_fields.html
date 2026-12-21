@@ -4,10 +4,20 @@
   <label>Tipo<select name="tipo" required><option value="">Selecciona</option><option value="pesaje">Pesaje</option><option value="vacunacion">Vacunación</option><option value="desparasitacion">Desparasitación</option><option value="tratamiento">Tratamiento</option><option value="inseminacion">Inseminación</option><option value="palpacion">Palpación</option><option value="parto">Parto</option><option value="secado">Secado</option><option value="destete">Destete</option><option value="identificacion">Identificación</option><option value="visita">Visita veterinaria</option><option value="manejo">Manejo general</option></select></label>
 {% endif %}
 <label>Título<input name="titulo" placeholder="Descripción corta" /></label>
-<div class="ganaderia-two-fields"><label>Fecha<input type="date" name="fecha" value="{{ today.isoformat() if today else '' }}" required /></label><label><span id="activityNextDateLabel">Próxima fecha</span><input id="activityNextDateInput" type="date" name="proxima_fecha" /><small class="ganaderia-field-hint" id="palpationDueHint" hidden>Se sugiere automáticamente si existe una inseminación registrada.</small></label></div>
-<div class="ganaderia-two-fields" data-activity-field="padron" hidden><label>Padrón<select id="activitySireSelect" name="padron" disabled><option value="">Selecciona</option>{% for sire in sires %}<option value="{{ sire.codigo }}">{{ sire.codigo }} · {{ sire.nombre or "Sin nombre" }}</option>{% endfor %}<option value="__otro__">Otro (de fuera de la finca)</option></select><small class="ganaderia-field-hint">Si dejas vacía la fecha de parto, se calcula a 283 días.</small></label><label id="activitySireOther" hidden>Nombre del padrón<input name="padron_otro" maxlength="140" disabled /></label></div>
+<div class="ganaderia-two-fields"><label>Fecha<input type="date" name="fecha" value="{{ today.isoformat() if today else '' }}" required /></label><label id="activityNextDateField"><span id="activityNextDateLabel">Próxima fecha</span><input id="activityNextDateInput" type="date" name="proxima_fecha" /><small class="ganaderia-field-hint" id="palpationDueHint" hidden>Se sugiere automáticamente si existe una inseminación registrada.</small></label></div>
+<div class="ganaderia-two-fields" data-activity-field="padron" hidden><label><span id="activitySireLabel">Padrón</span><select id="activitySireSelect" name="padron" disabled><option value="">Selecciona</option>{% for sire in sires %}<option value="{{ sire.codigo }}">{{ sire.codigo }} · {{ sire.nombre or "Sin nombre" }}</option>{% endfor %}<option value="__otro__">Otro (de fuera de la finca)</option></select><small class="ganaderia-field-hint" id="activitySireHint">Si dejas vacía la fecha de parto, se calcula a 283 días.</small></label><label id="activitySireOther" hidden>Nombre del padrón<input name="padron_otro" maxlength="140" disabled /></label></div>
 <div class="ganaderia-two-fields" data-activity-field="producto"><label>Producto<input name="producto" /></label><label>Dosis<input name="dosis" /></label></div>
 <div class="ganaderia-two-fields"><label data-activity-field="peso">Peso (lb)<input id="activityWeightInput" type="number" step="0.01" min="0" name="peso" inputmode="decimal" /></label>{% if activity_type_locked %}<label id="activityResultField">Resultado<input id="activityResultInput" name="resultado" /></label><label id="palpationResultField" hidden>Resultado de palpación<select id="palpationResultInput" name="resultado" disabled required><option value="">Selecciona</option><option value="prenada">Preñada</option><option value="vacia">Vacía</option><option value="dudosa">Dudosa</option></select></label>{% else %}<label>Resultado<input name="resultado" /></label>{% endif %}</div>
+<fieldset class="ganaderia-calf-fields" data-activity-field="cria" hidden>
+  <legend>Cría nueva</legend>
+  <label>¿Cómo nació?<select name="cria_estado" id="calfStatusSelect" disabled><option value="viva">Viva: se agrega al hato</option><option value="muerta">Nació muerta: no se agrega</option></select></label>
+  <label>Sexo de la cría<select name="cria_sexo" id="calfSexSelect" disabled><option value="">Selecciona</option><option value="hembra">Hembra</option><option value="macho">Macho</option></select></label>
+  <div class="ganaderia-calf-alive" id="calfAliveFields">
+    <label>Peso al nacer (lb)<input type="number" step="0.01" min="0" name="cria_peso" inputmode="decimal" disabled /></label>
+    <label>Arete (opcional)<input name="cria_codigo" maxlength="60" autocomplete="off" placeholder="Vacío: uno provisional" disabled /></label>
+    <label>Nombre (opcional)<input name="cria_nombre" maxlength="120" disabled /></label>
+  </div>
+</fieldset>
 <label>Observaciones<textarea name="observaciones" rows="3"></textarea></label>
 <script>
   /* Muestra solo los campos que usa cada tipo de actividad (más corto en el celular). */
@@ -15,7 +25,7 @@
     const groups = {
       pesaje: ["peso"],
       vacunacion: ["producto"], desparasitacion: ["producto"], tratamiento: ["producto"],
-      inseminacion: ["producto"], secado: ["producto"], monta: ["padron"],
+      inseminacion: ["producto"], secado: ["producto"], monta: ["padron"], parto: ["padron", "cria"],
     };
     const visible = groups[type] || (type === "palpacion" ? [] : ["producto", "peso"]);
     document.querySelectorAll("[data-activity-field]").forEach(function (field) {
@@ -26,7 +36,31 @@
     const weight = document.getElementById("activityWeightInput");
     if (weight) weight.required = type === "pesaje";
     document.getElementById("activitySireSelect").required = type === "monta";
+    const isBirth = type === "parto";
+    document.getElementById("activitySireLabel").textContent = isBirth ? "Padre de la cría (opcional)" : "Padrón";
+    document.getElementById("activitySireHint").hidden = isBirth;
+    const nextDate = document.getElementById("activityNextDateField");
+    nextDate.hidden = isBirth;
+    nextDate.querySelector("input").disabled = isBirth;
     ganaderiaSireChanged();
+    ganaderiaCalfChanged();
+  }
+  function ganaderiaCalfChanged() {
+    const status = document.getElementById("calfStatusSelect");
+    const alive = !status.disabled && status.value === "viva";
+    const fields = document.getElementById("calfAliveFields");
+    fields.hidden = !alive;
+    fields.querySelectorAll("input").forEach(function (input) { input.disabled = !alive; });
+    document.getElementById("calfSexSelect").required = alive;
+  }
+  document.getElementById("calfStatusSelect").addEventListener("change", ganaderiaCalfChanged);
+  /* Propone como padre al padrón de la última monta de la madre. */
+  function ganaderiaSuggestSire(code) {
+    const sire = document.getElementById("activitySireSelect");
+    const known = Array.from(sire.options).some(function (option) { return option.value === code; });
+    sire.value = !code || known ? code : "__otro__";
+    ganaderiaSireChanged();
+    document.querySelector("#activitySireOther input").value = code && !known ? code : "";
   }
   function ganaderiaSireChanged() {
     const sire = document.getElementById("activitySireSelect");

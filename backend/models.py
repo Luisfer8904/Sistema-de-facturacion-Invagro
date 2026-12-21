@@ -194,8 +194,8 @@ class GanaderiaAnimal(db.Model):
     observaciones = db.Column(db.Text)
     fecha_registro = db.Column(db.DateTime)
 
-    clasificacion = db.relationship(
-        "GanaderiaAnimalClasificacion",
+    ficha = db.relationship(
+        "GanaderiaAnimalFicha",
         uselist=False,
         lazy="selectin",
         cascade="all, delete-orphan",
@@ -203,16 +203,24 @@ class GanaderiaAnimal(db.Model):
 
     @property
     def tipo_animal(self):
-        return self.clasificacion.tipo if self.clasificacion else ""
+        return (self.ficha.tipo if self.ficha else None) or ""
+
+    @property
+    def origen(self):
+        return (self.ficha.origen if self.ficha else None) or ""
+
+    @property
+    def peso_nacimiento(self):
+        return self.ficha.peso_nacimiento if self.ficha else None
 
 
-class GanaderiaAnimalClasificacion(db.Model):
-    """Tipo de animal (ternero, vaquilla, reproductor o vaca en produccion).
+class GanaderiaAnimalFicha(db.Model):
+    """Datos adicionales del animal: tipo, origen y peso al nacer.
 
-    Va en su propia tabla para no alterar la tabla de animales existente.
+    Van en su propia tabla para no alterar la tabla de animales existente.
     """
 
-    __tablename__ = "inva_ganaderia_animal_clasificacion"
+    __tablename__ = "inva_ganaderia_animal_ficha"
     __table_args__ = {"extend_existing": True}
 
     animal_id = db.Column(
@@ -221,7 +229,11 @@ class GanaderiaAnimalClasificacion(db.Model):
         primary_key=True,
         autoincrement=False,
     )
-    tipo = db.Column(db.String(30), nullable=False, index=True)
+    # ternero, vaquilla, reproductor o vaca_produccion
+    tipo = db.Column(db.String(30), index=True)
+    # parto o compra
+    origen = db.Column(db.String(20))
+    peso_nacimiento = db.Column(db.Numeric(10, 2))
 
 
 class GanaderiaActividad(db.Model):

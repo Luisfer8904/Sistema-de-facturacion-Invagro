@@ -1,0 +1,26 @@
+{# Origen del animal. Variables: origin_values (origen, peso_nacimiento, madre_codigo, padre_codigo, procedencia), origin_required #}
+<label class="ganaderia-full-field">¿Es de parto o de compra?<select name="origen" data-animal-origin {% if origin_required %}required{% endif %}><option value="">{{ "Selecciona" if origin_required else "Sin definir" }}</option><option value="parto" {% if origin_values.origen == "parto" %}selected{% endif %}>Parto en la finca</option><option value="compra" {% if origin_values.origen == "compra" %}selected{% endif %}>Compra</option></select></label>
+<div class="ganaderia-two-fields" data-origin="parto">
+  <label>Madre (opcional)<input name="madre_codigo" list="ganaderiaMothers" maxlength="60" value="{{ origin_values.madre_codigo or '' }}" placeholder="Arete" autocomplete="off" /></label>
+  <label>Padre (opcional)<input name="padre_codigo" list="ganaderiaFathers" maxlength="60" value="{{ origin_values.padre_codigo or '' }}" placeholder="Arete" autocomplete="off" /></label>
+</div>
+<label class="ganaderia-full-field" data-origin="parto">Peso al nacer (lb)<input type="number" step="0.01" min="0" name="peso_nacimiento" inputmode="decimal" value="{{ origin_values.peso_nacimiento if origin_values.peso_nacimiento is not none else '' }}" /></label>
+<label class="ganaderia-full-field" data-origin="compra">Comprado a / procedencia<input name="procedencia" maxlength="160" value="{{ origin_values.procedencia or '' }}" /></label>
+<datalist id="ganaderiaMothers">{% for item in parent_options.hembra %}<option value="{{ item.codigo }}">{{ item.nombre or item.codigo }}</option>{% endfor %}</datalist>
+<datalist id="ganaderiaFathers">{% for item in parent_options.macho %}<option value="{{ item.codigo }}">{{ item.nombre or item.codigo }}</option>{% endfor %}</datalist>
+<script>
+  (function () {
+    const origin = document.querySelector("[data-animal-origin]");
+    const creating = {{ "true" if origin_required else "false" }};
+    function update() {
+      origin.form.querySelectorAll("[data-origin]").forEach(function (field) {
+        /* Al editar un animal sin origen se muestra todo lo que ya tiene. */
+        const show = field.dataset.origin === origin.value || (!creating && !origin.value);
+        field.hidden = !show;
+        field.querySelectorAll("input").forEach(function (input) { input.disabled = !show; });
+      });
+    }
+    origin.addEventListener("change", update);
+    update();
+  })();
+</script>

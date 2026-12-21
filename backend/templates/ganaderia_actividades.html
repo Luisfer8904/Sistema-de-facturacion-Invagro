@@ -47,7 +47,7 @@
             </div>
           </section>
         {% endif %}
-        <section class="ganaderia-user-list ganaderia-activity-log"><div class="ganaderia-panel-heading"><div><span>BITÁCORA</span><h2>Actividad reciente</h2></div><strong>{{ activities|length }}</strong></div><div class="ganaderia-activity-table">{% for item in activities %}<article><span class="ganaderia-timeline-dot {{ item.tipo }}"></span><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ item.lote_count ~ " animales" if item.lote_count else animal_names.get(item.animal_id, "Toda la finca") }}{% if item.tipo == "monta" and item.producto %} · Padrón {{ item.producto }}{% endif %}</small></div><time>{{ item.fecha.strftime('%d/%m/%Y') }}</time>{% if item.proxima_fecha %}<em>Próxima {{ item.proxima_fecha.strftime('%d/%m/%Y') }}</em>{% else %}<span></span>{% endif %}{% if current.rol in ["superadmin", "veterinario"] or item.realizada_por_user_id == current.id %}<form method="post" action="/ganaderia/fincas/{{ finca.id }}/actividades/{{ item.id }}/eliminar" onsubmit="return confirm('{% if item.lote_count %}¿Eliminar este registro de los {{ item.lote_count }} animales?{% else %}¿Eliminar esta actividad?{% endif %} Esta acción no se puede deshacer.');">{% if item.lote_count %}<input type="hidden" name="grupo" value="1" />{% endif %}<button class="ganaderia-text-button" type="submit" aria-label="Eliminar actividad">Eliminar</button></form>{% endif %}</article>{% else %}<div class="ganaderia-empty-inline">No hay actividades registradas.</div>{% endfor %}</div></section>
+        <section class="ganaderia-user-list ganaderia-activity-log"><div class="ganaderia-panel-heading"><div><span>BITÁCORA</span><h2>Actividad reciente</h2></div><strong>{{ activities|length }}</strong></div><div class="ganaderia-activity-table">{% for item in activities %}<article><span class="ganaderia-timeline-dot {{ item.tipo }}"></span><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ item.lote_count ~ " animales" if item.lote_count else animal_names.get(item.animal_id, "Toda la finca") }}{% if item.tipo == "monta" and item.producto %} · Padrón {{ item.producto }}{% endif %}</small></div><time>{{ item.fecha.strftime('%d/%m/%Y') }}</time>{% if item.proxima_fecha %}<em>Próxima {{ item.proxima_fecha.strftime('%d/%m/%Y') }}</em>{% else %}<span></span>{% endif %}{% if current.rol in ["superadmin", "veterinario"] or item.realizada_por_user_id == current.id %}<form method="post" action="/ganaderia/fincas/{{ finca.id }}/actividades/{{ item.id }}/eliminar" onsubmit="return confirm('{% if item.lote_count %}¿Eliminar este registro de los {{ item.lote_count }} animales?{% else %}¿Eliminar esta actividad?{% endif %}{% if item.tipo == "parto" %} La cría registrada no se borra.{% endif %} Esta acción no se puede deshacer.');">{% if item.lote_count %}<input type="hidden" name="grupo" value="1" />{% endif %}<button class="ganaderia-text-button" type="submit" aria-label="Eliminar actividad">Eliminar</button></form>{% endif %}</article>{% else %}<div class="ganaderia-empty-inline">No hay actividades registradas.</div>{% endfor %}</div></section>
       </main>
     </div>
   </div>
@@ -58,7 +58,7 @@
         <label class="ganaderia-full-field" id="activityModeField">¿A quién se aplica?<select id="activityModeSelect" name="modo"><option value="individual">Un animal</option><option value="lote">Un lote o potrero completo</option><option value="grupo">Varios animales</option><option value="finca">Toda la finca (un solo registro general)</option></select></label>
         <label class="ganaderia-full-field" id="activityPaddockField" hidden>Lote o potrero<select id="activityPaddockSelect" name="potrero_id" disabled required><option value="">Selecciona</option>{% for paddock in group_paddocks %}<option value="{{ paddock.id }}">{{ paddock.nombre }} · {{ animals_by_paddock.get(paddock.id, 0) }} animales</option>{% endfor %}</select><small class="ganaderia-field-hint" id="activityFemaleHint" hidden>Se registra solo a las hembras del lote, sin contar terneras.</small></label>
         <fieldset class="ganaderia-farm-checks ganaderia-full-field ganaderia-group-checks" id="activityGroupField" hidden disabled><legend>Marca los animales</legend>{% for animal in animals %}<label data-sexo="{{ animal.sexo }}" data-tipo="{{ animal.tipo_animal }}"><input type="checkbox" name="animal_ids" value="{{ animal.id }}" /> {{ animal.codigo }} · {{ animal.nombre or "Sin nombre" }}</label>{% else %}<small>No hay animales activos.</small>{% endfor %}</fieldset>
-        <label class="ganaderia-full-field" id="activityAnimalField">Animal<select id="activityAnimalSelect" name="animal_id"><option value="">Selecciona un animal</option>{% for animal in animals %}<option value="{{ animal.id }}" data-sexo="{{ animal.sexo }}" data-estimated-due="{{ estimated_due_dates.get(animal.id, '') }}">{{ animal.codigo }} · {{ animal.nombre or "Sin nombre" }}</option>{% endfor %}</select></label>
+        <label class="ganaderia-full-field" id="activityAnimalField">Animal<select id="activityAnimalSelect" name="animal_id"><option value="">Selecciona un animal</option>{% for animal in animals %}<option value="{{ animal.id }}" data-sexo="{{ animal.sexo }}" data-sire="{{ last_sires.get(animal.id, '') }}" data-estimated-due="{{ estimated_due_dates.get(animal.id, '') }}">{{ animal.codigo }} · {{ animal.nombre or "Sin nombre" }}</option>{% endfor %}</select></label>
         {% set activity_type_locked = true %}{% include "partials/ganaderia_activity_fields.html" %}
         <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('activityDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar actividad</button></div>
       </form>
@@ -117,8 +117,8 @@
       function configureActivityFields(type) {
         ganaderiaActivityFieldsFor(type);
         const allowGroup = groupActivityTypes.includes(type);
-        const femalesOnly = femaleActivityTypes.includes(type);
-        const allowFarm = !["monta", "palpacion", "pesaje"].includes(type);
+        const femalesOnly = femaleActivityTypes.includes(type) || type === "parto";
+        const allowFarm = !["monta", "palpacion", "parto", "pesaje"].includes(type);
         modeSelect.value = "individual";
         modeSelect.querySelectorAll("option").forEach(function (option) {
           const hide = (["lote", "grupo"].includes(option.value) && !allowGroup) || (option.value === "finca" && !allowFarm);
@@ -143,8 +143,8 @@
         const palpationResultField = document.getElementById("palpationResultField");
         const nextDateLabel = document.getElementById("activityNextDateLabel");
         const hint = document.getElementById("palpationDueHint");
-        genericResult.disabled = isPalpation;
-        genericResultField.hidden = isPalpation;
+        genericResult.disabled = isPalpation || type === "parto";
+        genericResultField.hidden = isPalpation || type === "parto";
         palpationResult.disabled = !isPalpation;
         palpationResultField.hidden = !isPalpation;
         nextDateLabel.textContent = isPalpation || type === "monta" ? "Fecha probable de parto" : "Próxima fecha";
@@ -161,7 +161,10 @@
           nextDate.value = animalSelect.selectedOptions[0]?.dataset.estimatedDue || "";
         }
       }
-      document.getElementById("activityAnimalSelect").addEventListener("change", updatePalpationDueDate);
+      document.getElementById("activityAnimalSelect").addEventListener("change", function () {
+        updatePalpationDueDate();
+        if (document.getElementById("activityTypeInput").value === "parto") ganaderiaSuggestSire(this.selectedOptions[0]?.dataset.sire || "");
+      });
       document.getElementById("palpationResultInput").addEventListener("change", updatePalpationDueDate);
       document.getElementById("activityDialog").addEventListener("click", function (event) {
         if (event.target === this) this.close();
