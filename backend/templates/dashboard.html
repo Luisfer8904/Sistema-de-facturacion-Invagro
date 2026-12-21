@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Dashboard | Sistema de Facturacion Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/balance.css?v=20261221" />{% endblock %}
 {% block content %}
   <div class="dashboard-container">
     <aside class="sidebar">
@@ -57,6 +58,51 @@
             </div>
           </div>
         </section>
+
+        {% if balance %}
+        {% macro L(v) %}{{ "-" if (v or 0) < 0 }}L {{ "{:,.2f}".format((v or 0)|abs) }}{% endmacro %}
+        <section class="balance-card" aria-label="Balance general">
+          <div class="balance-head">
+            <div>
+              <span class="balance-kicker">Balance general</span>
+              <strong class="balance-total{% if balance.balance < 0 %} is-negative{% endif %}">{{ L(balance.balance) }}</strong>
+              <small>Bancos + lo que me deben − lo que debo</small>
+            </div>
+            <div class="balance-net{% if balance.neto_cobrar < 0 %} is-negative{% endif %}">
+              <span>Me deben − debo</span>
+              <strong>{{ L(balance.neto_cobrar) }}</strong>
+            </div>
+          </div>
+          <div class="balance-bars" aria-hidden="true">
+            <div class="balance-bar"><span>Tengo + me deben</span><div class="balance-track"><i class="pos" style="width: {{ '%.1f'|format(balance.pct_activos) }}%"></i></div></div>
+            <div class="balance-bar"><span>Debo</span><div class="balance-track"><i class="neg" style="width: {{ '%.1f'|format(balance.pct_debo) }}%"></i></div></div>
+          </div>
+          <div class="balance-grid">
+            <a class="balance-item bank" href="/bancos">
+              <span>🏛️ En bancos</span>
+              <strong>{{ L(balance.bancos) }}</strong>
+              <small>{% if balance.cuentas %}{{ balance.cuentas }} cuenta{{ 's' if balance.cuentas != 1 }}{% else %}Agrega tus cuentas →{% endif %}</small>
+            </a>
+            <div class="balance-item owed">
+              <span>📥 Me deben</span>
+              <strong>{{ L(balance.me_deben) }}</strong>
+              <ul>
+                <li><a href="/facturas/credito">Crédito facturado</a><b>{{ L(balance.credito) }}</b></li>
+                <li><a href="/cobros-personales">Cobros personales</a><b>{{ L(balance.cobros) }}</b></li>
+                <li><a href="/prestamos">Préstamos</a><b>{{ L(balance.prestamos) }}</b></li>
+              </ul>
+            </div>
+            <div class="balance-item owe">
+              <span>📤 Debo</span>
+              <strong>{{ L(balance.debo) }}</strong>
+              <ul>
+                <li><a href="/deudas">Deudas por pagar</a><b>{{ L(balance.deudas) }}</b></li>
+                <li><a href="/bancos#tarjetas">Tarjetas de crédito</a><b>{{ L(balance.tarjetas) }}</b></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+        {% endif %}
 
         <section class="dashboard-overview-card">
           <article class="sales-chart-card">

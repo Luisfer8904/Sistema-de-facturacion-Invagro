@@ -611,6 +611,41 @@ class AbonoDeudaPorPagar(db.Model):
     nota = db.Column(db.String(255))
     creado = db.Column(db.DateTime)
 
+class CuentaBancaria(db.Model):
+    """Cuenta de banco con su saldo actual. Solo control, no toca ventas."""
+    __tablename__ = "inva-cuentas_bancarias"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"))
+    banco = db.Column(db.String(80), nullable=False)
+    nombre = db.Column(db.String(120))
+    numero = db.Column(db.String(40))
+    saldo = db.Column(db.Numeric(14, 2), nullable=False, default=0)
+    nota = db.Column(db.String(255))
+    actualizado = db.Column(db.DateTime)
+    creado = db.Column(db.DateTime)
+
+
+class TarjetaCredito(db.Model):
+    """Tarjeta de crédito: saldo = lo que se debe hoy en la tarjeta."""
+    __tablename__ = "inva-tarjetas_credito"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"))
+    banco = db.Column(db.String(80), nullable=False)
+    nombre = db.Column(db.String(120))
+    numero = db.Column(db.String(40))
+    limite = db.Column(db.Numeric(14, 2))
+    saldo = db.Column(db.Numeric(14, 2), nullable=False, default=0)
+    dia_corte = db.Column(db.Integer)
+    dia_pago = db.Column(db.Integer)
+    nota = db.Column(db.String(255))
+    actualizado = db.Column(db.DateTime)
+    creado = db.Column(db.DateTime)
+
+
 class FacturaCredito(db.Model):
     __tablename__ = "inva-facturas_credito"
     __table_args__ = {"extend_existing": True}

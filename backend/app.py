@@ -1,3 +1,4 @@
+import calendar
 import csv
 import json
 import logging
@@ -51,7 +52,9 @@ from models import (
     AbonoFactura,
     AbonoPrestamoPersonal,
     AbonoDeudaPorPagar,
+    CuentaBancaria,
     DeudaPorPagar,
+    TarjetaCredito,
     AjustesNegocio,
     AvesGranjaCliente,
     AvesLoteActividad,
@@ -5621,6 +5624,8 @@ def create_app():
             sales_month_change = 0
             top_product_series = []
 
+        prestamos_dash = _prestamos_dashboard()
+        deudas_dash = _deudas_dashboard()
         return render_template(
             "dashboard.html",
             user=session["user"],
@@ -5644,8 +5649,11 @@ def create_app():
             sales_current_month_total=sales_current_month_total,
             sales_month_change=sales_month_change,
             top_product_series=top_product_series,
-            prestamos_dash=_prestamos_dashboard(),
-            deudas_dash=_deudas_dashboard(),
+            prestamos_dash=prestamos_dash,
+            deudas_dash=deudas_dash,
+            balance=_balance_dashboard(
+                credito_total, cobros_personales_saldo, prestamos_dash, deudas_dash
+            ),
         )
 
     @app.get("/dashboard-aves")
@@ -9490,6 +9498,292 @@ def create_app():
                 "deuda_por_pagar_detalle", deuda_id=deuda.id, status="error"
             ))
         return redirect(url_for("deudas_por_pagar", status="deleted"))
+
+    # ===== Bancos: cuentas y saldos (solo admins, lista compartida) =====
+    BANCO_MENSAJES = {
+        "created": ("Cuenta agregada.", False),
+        "updated": ("Cuenta actualizada.", False),
+        "saldo": ("Saldo actualizado.", False),
+        "deleted": ("Cuenta eliminada.", False),
+        "card_created": ("Tarjeta agregada.", False),
+        "card_updated": ("Tarjeta actualizada.", False),
+        "card_deleted": ("Tarjeta eliminada.", False),
+        "invalid": ("Revisa los datos: banco y saldo válido.", True),
+        "card_invalid": ("Revisa los datos: banco, saldo, límite y días (1 a 31).", True),
+        "error": ("No se pudo guardar. Intenta de nuevo.", True),
+    }
+
+    def _banco_form_datos(form):
+        banco = (form.get("banco") or "").strip()[:80]
+        saldo = _prestamo_decimal(form.get("saldo"))
+        if not banco or saldo is None:
+            return None
+        return {
+            "banco": banco,
+            "nombre": (form.get("nombre") or "").strip()[:120] or None,
+            "numero": (form.get("numero") or "").strip()[:40] or None,
+            "nota": (form.get("nota") or "").strip()[:255] or None,
+            "saldo": saldo,
+        }
+
+    def _tarjeta_form_datos(form):
+        banco = (form.get("banco") or "").strip()[:80]
+        saldo = _prestamo_decimal(form.get("saldo"))
+        limite_raw = (form.get("limite") or "").strip()
+        limite = _prestamo_decimal(limite_raw) if limite_raw else None
+        dias = {}
+        for campo in ("dia_corte", "dia_pago"):
+            raw = (form.get(campo) or "").strip()
+            if not raw:
+                dias[campo] = None
+                continue
+            try:
+                dias[campo] = int(raw)
+            except ValueError:
+                return None
+            if not 1 <= dias[campo] <= 31:
+                return None
+        if (
+            not banco
+            or saldo is None
+            or saldo < 0
+            or (limite_raw and (limite is None or limite < 0))
+        ):
+            return None
+        return {
+            "banco": banco,
+            "nombre": (form.get("nombre") or "").strip()[:120] or None,
+            "numero": (form.get("numero") or "").strip()[:40] or None,
+            "nota": (form.get("nota") or "").strip()[:255] or None,
+            "saldo": saldo,
+            "limite": limite,
+            **dias,
+        }
+
+    def _dias_para_pago(dia_pago, hoy):
+        """Días hasta el próximo día de pago (ajusta meses cortos)."""
+        if not dia_pago:
+            return None
+        anio, mes = hoy.year, hoy.month
+        for _ in range(2):
+            ultimo = calendar.monthrange(anio, mes)[1]
+            fecha = datetime(anio, mes, min(dia_pago, ultimo)).date()
+            if fecha >= hoy:
+                return (fecha - hoy).days
+            mes += 1
+            if mes > 12:
+                anio, mes = anio + 1, 1
+        return None
+
+    def _tarjetas_total():
+        return Decimal(
+            db.session.query(func.coalesce(func.sum(TarjetaCredito.saldo), 0)).scalar()
+            or 0
+        )
+
+    def _bancos_total():
+        return Decimal(
+            db.session.query(func.coalesce(func.sum(CuentaBancaria.saldo), 0)).scalar()
+            or 0
+        )
+
+    def _balance_dashboard(credito_total, cobros_saldo, prestamos_dash, deudas_dash):
+        """Balance general: bancos + lo que me deben - lo que debo (solo admins)."""
+        if not current_user_is_admin():
+            return None
+        try:
+            cuentas = CuentaBancaria.query.count()
+            bancos = _bancos_total()
+            tarjetas_n = TarjetaCredito.query.count()
+            tarjetas = _tarjetas_total()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return None
+        credito = Decimal(str(credito_total or 0))
+        cobros = Decimal(str(cobros_saldo or 0))
+        prestamos = Decimal(prestamos_dash["pendiente"]) if prestamos_dash else Decimal("0")
+        deudas = Decimal(deudas_dash["pendiente"]) if deudas_dash else Decimal("0")
+        debo = deudas + tarjetas
+        me_deben = credito + cobros + prestamos
+        activos = bancos + me_deben
+        base = max(activos, debo) or Decimal("1")
+        return {
+            "bancos": bancos,
+            "cuentas": cuentas,
+            "credito": credito,
+            "cobros": cobros,
+            "prestamos": prestamos,
+            "me_deben": me_deben,
+            "debo": debo,
+            "deudas": deudas,
+            "tarjetas": tarjetas,
+            "tarjetas_n": tarjetas_n,
+            "deudas_activas": deudas_dash["activas"] if deudas_dash else 0,
+            "neto_cobrar": me_deben - debo,
+            "balance": activos - debo,
+            "pct_activos": float(activos / base * 100),
+            "pct_debo": float(debo / base * 100),
+        }
+
+    @app.route("/bancos", methods=["GET", "POST"])
+    @admin_required
+    def bancos():
+        if request.method == "POST":
+            datos = _banco_form_datos(request.form)
+            if not datos:
+                return redirect(url_for("bancos", status="invalid", nuevo=1))
+            try:
+                ahora = datetime.utcnow()
+                db.session.add(CuentaBancaria(
+                    usuario_id=current_user_id(), creado=ahora, actualizado=ahora, **datos
+                ))
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                return redirect(url_for("bancos", status="error"))
+            return redirect(url_for("bancos", status="created"))
+
+        cuentas = CuentaBancaria.query.order_by(
+            CuentaBancaria.saldo.desc(), CuentaBancaria.id
+        ).all()
+        hoy = _prestamo_hoy()
+        tarjetas = []
+        for t in TarjetaCredito.query.order_by(
+            TarjetaCredito.saldo.desc(), TarjetaCredito.id
+        ).all():
+            limite = t.limite or Decimal("0")
+            tarjetas.append({
+                "t": t,
+                "disponible": (limite - (t.saldo or 0)) if limite else None,
+                "uso": float(min((t.saldo or 0) / limite * 100, 100)) if limite else None,
+                "dias_pago": _dias_para_pago(t.dia_pago, hoy),
+            })
+        por_banco = {}
+        for c in cuentas:
+            por_banco[c.banco] = por_banco.get(c.banco, Decimal("0")) + (c.saldo or 0)
+        return render_template(
+            "bancos.html",
+            user=session["user"],
+            cuentas=cuentas,
+            total=sum((c.saldo or Decimal("0") for c in cuentas), Decimal("0")),
+            por_banco=sorted(por_banco.items(), key=lambda kv: -kv[1]),
+            tarjetas=tarjetas,
+            total_tarjetas=sum((x["t"].saldo or Decimal("0") for x in tarjetas), Decimal("0")),
+            total_limite=sum((x["t"].limite or Decimal("0") for x in tarjetas), Decimal("0")),
+            mensaje=BANCO_MENSAJES.get((request.args.get("status") or "").strip()),
+            abrir_nuevo=request.args.get("nuevo") == "1",
+            abrir_tarjeta=request.args.get("tarjeta") == "1",
+            hn_offset=timedelta(hours=6),
+        )
+
+    @app.post("/bancos/<int:cuenta_id>/saldo")
+    @admin_required
+    def actualizar_saldo_banco(cuenta_id):
+        cuenta = CuentaBancaria.query.get_or_404(cuenta_id)
+        saldo = _prestamo_decimal(request.form.get("saldo"))
+        if saldo is None:
+            return redirect(url_for("bancos", status="invalid"))
+        try:
+            cuenta.saldo = saldo
+            cuenta.actualizado = datetime.utcnow()
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("bancos", status="error"))
+        return redirect(url_for("bancos", status="saldo"))
+
+    @app.post("/bancos/<int:cuenta_id>/edit")
+    @admin_required
+    def editar_banco(cuenta_id):
+        cuenta = CuentaBancaria.query.get_or_404(cuenta_id)
+        datos = _banco_form_datos(request.form)
+        if not datos:
+            return redirect(url_for("bancos", status="invalid"))
+        try:
+            if datos["saldo"] != cuenta.saldo:
+                cuenta.actualizado = datetime.utcnow()
+            for campo, valor in datos.items():
+                setattr(cuenta, campo, valor)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("bancos", status="error"))
+        return redirect(url_for("bancos", status="updated"))
+
+    @app.post("/bancos/<int:cuenta_id>/delete")
+    @admin_required
+    def eliminar_banco(cuenta_id):
+        cuenta = CuentaBancaria.query.get_or_404(cuenta_id)
+        try:
+            db.session.delete(cuenta)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("bancos", status="error"))
+        return redirect(url_for("bancos", status="deleted"))
+
+    @app.post("/bancos/tarjetas")
+    @admin_required
+    def crear_tarjeta():
+        datos = _tarjeta_form_datos(request.form)
+        if not datos:
+            return redirect(url_for("bancos", status="card_invalid", tarjeta=1))
+        try:
+            ahora = datetime.utcnow()
+            db.session.add(TarjetaCredito(
+                usuario_id=current_user_id(), creado=ahora, actualizado=ahora, **datos
+            ))
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("bancos", status="error"))
+        return redirect(url_for("bancos", status="card_created", _anchor="tarjetas"))
+
+    @app.post("/bancos/tarjetas/<int:tarjeta_id>/saldo")
+    @admin_required
+    def actualizar_saldo_tarjeta(tarjeta_id):
+        tarjeta = TarjetaCredito.query.get_or_404(tarjeta_id)
+        saldo = _prestamo_decimal(request.form.get("saldo"))
+        if saldo is None or saldo < 0:
+            return redirect(url_for("bancos", status="card_invalid"))
+        try:
+            tarjeta.saldo = saldo
+            tarjeta.actualizado = datetime.utcnow()
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("bancos", status="error"))
+        return redirect(url_for("bancos", status="saldo", _anchor="tarjetas"))
+
+    @app.post("/bancos/tarjetas/<int:tarjeta_id>/edit")
+    @admin_required
+    def editar_tarjeta(tarjeta_id):
+        tarjeta = TarjetaCredito.query.get_or_404(tarjeta_id)
+        datos = _tarjeta_form_datos(request.form)
+        if not datos:
+            return redirect(url_for("bancos", status="card_invalid"))
+        try:
+            if datos["saldo"] != tarjeta.saldo:
+                tarjeta.actualizado = datetime.utcnow()
+            for campo, valor in datos.items():
+                setattr(tarjeta, campo, valor)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("bancos", status="error"))
+        return redirect(url_for("bancos", status="card_updated", _anchor="tarjetas"))
+
+    @app.post("/bancos/tarjetas/<int:tarjeta_id>/delete")
+    @admin_required
+    def eliminar_tarjeta(tarjeta_id):
+        tarjeta = TarjetaCredito.query.get_or_404(tarjeta_id)
+        try:
+            db.session.delete(tarjeta)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("bancos", status="error"))
+        return redirect(url_for("bancos", status="card_deleted"))
 
     @app.get("/receipts/<path:filename>")
     def receipt_file(filename):

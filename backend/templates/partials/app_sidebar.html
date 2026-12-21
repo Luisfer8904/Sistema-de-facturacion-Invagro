@@ -32,6 +32,7 @@
     {% if current_user_role == "admin" %}
       <a class="nav-item{% if current_path.startswith('/prestamos') %} active{% endif %}" href="/prestamos"><span class="app-nav-emoji" aria-hidden="true">🤝</span><span class="nav-text">Préstamos personales</span></a>
       <a class="nav-item{% if current_path.startswith('/deudas') %} active{% endif %}" href="/deudas"><span class="app-nav-emoji" aria-hidden="true">📌</span><span class="nav-text">Deudas por pagar</span></a>
+      <a class="nav-item{% if current_path.startswith('/bancos') %} active{% endif %}" href="/bancos"><span class="app-nav-emoji" aria-hidden="true">🏛️</span><span class="nav-text">Bancos</span></a>
     {% endif %}
     <a class="nav-item{% if current_path.startswith('/clientes') %} active{% endif %}" href="/clientes"><span class="app-nav-emoji" aria-hidden="true">👥</span><span class="nav-text">Clientes</span></a>
     <a class="nav-item{% if current_path.startswith('/productos') %} active{% endif %}" href="/productos"><span class="app-nav-emoji" aria-hidden="true">📦</span><span class="nav-text">Productos</span></a>

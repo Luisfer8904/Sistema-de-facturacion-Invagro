@@ -1,0 +1,36 @@
+/* Balance general del dashboard: bancos + me deben - debo */
+.balance-card{margin-bottom:18px;padding:18px 20px;border-radius:18px;background:linear-gradient(135deg,#0d3b2e,#155e47);color:#fff;box-shadow:0 10px 26px rgba(13,59,46,.18)}
+.balance-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.balance-kicker{display:block;color:#bfe0cf;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.balance-total{display:block;margin-top:2px;font-size:32px;line-height:1.1;color:#fff}
+.balance-total.is-negative,.balance-net.is-negative strong{color:#ffb4b4}
+.balance-head small{display:block;margin-top:4px;color:#bfe0cf;font-size:12px}
+.balance-net{padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.1);text-align:right}
+.balance-net span{display:block;color:#bfe0cf;font-size:11px;font-weight:700}
+.balance-net strong{display:block;font-size:19px;color:#9be3b8}
+.balance-bars{display:grid;gap:6px;margin:14px 0}
+.balance-bar{display:grid;grid-template-columns:130px 1fr;align-items:center;gap:10px;font-size:12px;color:#d7ebe1}
+.balance-track{height:8px;overflow:hidden;border-radius:999px;background:rgba(255,255,255,.15)}
+.balance-track i{display:block;height:100%;border-radius:inherit}
+.balance-track i.pos{background:#9be3b8}
+.balance-track i.neg{background:#ff9a9a}
+.balance-grid{display:grid;grid-template-columns:1fr 1.25fr 1.15fr;gap:10px}
+.balance-item{display:block;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.08);color:inherit;text-decoration:none;border-top:3px solid transparent}
+a.balance-item:hover{background:rgba(255,255,255,.14)}
+.balance-item.bank{border-top-color:#7cc4f0}
+.balance-item.owed{border-top-color:#9be3b8}
+.balance-item.owe{border-top-color:#ff9a9a}
+.balance-item>span{display:block;color:#d7ebe1;font-size:12px;font-weight:700}
+.balance-item>strong{display:block;margin-top:3px;font-size:20px;color:#fff;white-space:nowrap}
+.balance-item>small{display:block;margin-top:2px;color:#bfe0cf;font-size:12px}
+.balance-item ul{margin:6px 0 0;padding:0;list-style:none}
+.balance-item li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid rgba(255,255,255,.1);font-size:12px}
+.balance-item li a{color:#d7ebe1;text-decoration:none}
+.balance-item li b{color:#fff;font-weight:700;white-space:nowrap}
+@media (max-width:720px){
+  .balance-card{padding:14px;border-radius:16px}
+  .balance-total{font-size:27px}
+  .balance-net{text-align:left;width:100%;box-sizing:border-box}
+  .balance-bar{grid-template-columns:105px 1fr}
+  .balance-grid{grid-template-columns:1fr}
+}
