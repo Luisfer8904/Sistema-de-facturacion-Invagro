@@ -137,55 +137,6 @@
               {% endfor %}
             </div>
           </article>
-
-          <div class="hero-panel">
-            <div class="hero-panel-head">
-              <span>Distribucion de saldos</span>
-              <strong>L {{ "{:,.2f}".format(cartera_total_pendiente or 0) }}</strong>
-            </div>
-            <div class="hero-progress-stack">
-              <div class="hero-progress-labels">
-                <span>Credito facturado</span>
-                <strong>{{ "{:.1f}".format(credito_share or 0) }}%</strong>
-              </div>
-              <div class="hero-progress-track">
-                <div class="hero-progress-fill credit" style="width: {{ '%.2f'|format(credito_share or 0) }}%"></div>
-              </div>
-              <div class="hero-progress-labels">
-                <span>Cobros personales</span>
-                <strong>{{ "{:.1f}".format(cobros_personales_share or 0) }}%</strong>
-              </div>
-              <div class="hero-progress-track">
-                <div class="hero-progress-fill personal" style="width: {{ '%.2f'|format(cobros_personales_share or 0) }}%"></div>
-              </div>
-            </div>
-            <div class="welcome-metrics refined">
-              <div class="metric">
-                <span>Credito pendiente</span>
-                <strong>L {{ "{:,.2f}".format(credito_total or 0) }}</strong>
-                <small>{{ "{:,}".format(facturas_credito_count or 0) }} facturas</small>
-              </div>
-              <div class="metric">
-                <span>Cobros personales pendientes</span>
-                <strong>L {{ "{:,.2f}".format(cobros_personales_saldo or 0) }}</strong>
-                <small>{{ "{:,}".format(cobros_personales_pendientes or 0) }} cuentas activas</small>
-              </div>
-              {% if prestamos_dash %}
-              <a class="metric" href="/prestamos" style="{% if not deudas_dash %}grid-column:1/-1;{% endif %}color:inherit;text-decoration:none">
-                <span>🤝 Préstamos personales</span>
-                <strong>L {{ "{:,.2f}".format(prestamos_dash.pendiente) }}</strong>
-                <small>{{ prestamos_dash.activos }} activos{% if prestamos_dash.vencidos %} · {{ prestamos_dash.vencidos }} vencidos{% endif %}&nbsp;· fuera del total</small>
-              </a>
-              {% endif %}
-              {% if deudas_dash %}
-              <a class="metric" href="/deudas" style="{% if not prestamos_dash %}grid-column:1/-1;{% endif %}color:inherit;text-decoration:none">
-                <span>📌 Deudas por pagar</span>
-                <strong>L {{ "{:,.2f}".format(deudas_dash.pendiente) }}</strong>
-                <small>{{ deudas_dash.activas }} pendiente{{ 's' if deudas_dash.activas != 1 }}{% if deudas_dash.vencidas %} · <b style="color:#ffb4b4">{{ deudas_dash.vencidas }} vencida{{ 's' if deudas_dash.vencidas != 1 }}</b>{% elif deudas_dash.pronto %} · <b style="color:#ffd88a">{{ deudas_dash.pronto }} vence{{ 'n' if deudas_dash.pronto != 1 }} pronto</b>{% endif %}&nbsp;· fuera del total</small>
-              </a>
-              {% endif %}
-            </div>
-          </div>
         </section>
 
         <section class="top-products-trend-card">

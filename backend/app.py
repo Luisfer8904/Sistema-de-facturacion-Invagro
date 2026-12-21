@@ -5317,14 +5317,6 @@ def create_app():
                         "responsable": (responsable or "N/A").strip(),
                     }
                 )
-            cartera_total_pendiente = (credito_total or 0) + (cobros_personales_saldo or 0)
-            credito_share = 0
-            cobros_personales_share = 0
-            if cartera_total_pendiente:
-                credito_share = float((credito_total / cartera_total_pendiente) * 100)
-                cobros_personales_share = float(
-                    (cobros_personales_saldo / cartera_total_pendiente) * 100
-                )
             month_names = {
                 1: "Ene",
                 2: "Feb",
@@ -5518,9 +5510,6 @@ def create_app():
             cobros_personales_saldo = 0
             facturas_pendientes_cobro = []
             cobros_personales_pendientes_lista = []
-            cartera_total_pendiente = 0
-            credito_share = 0
-            cobros_personales_share = 0
             month_points = []
             sales_chart_points = ""
             sales_chart_area = ""
@@ -5544,17 +5533,12 @@ def create_app():
             cobros_personales_saldo=cobros_personales_saldo,
             facturas_pendientes_cobro=facturas_pendientes_cobro,
             cobros_personales_pendientes_lista=cobros_personales_pendientes_lista,
-            cartera_total_pendiente=cartera_total_pendiente,
-            credito_share=credito_share,
-            cobros_personales_share=cobros_personales_share,
             month_points=month_points,
             sales_chart_points=sales_chart_points,
             sales_chart_area=sales_chart_area,
             sales_current_month_total=sales_current_month_total,
             sales_month_change=sales_month_change,
             top_product_series=top_product_series,
-            prestamos_dash=prestamos_dash,
-            deudas_dash=deudas_dash,
             balance=_balance_dashboard(
                 credito_total, cobros_personales_saldo, prestamos_dash, deudas_dash
             ),
