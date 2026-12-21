@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Bancos | Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261221" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261221-eliminar" />{% endblock %}
 {% macro money(v) %}{{ "-" if (v or 0) < 0 }}L {{ "{:,.2f}".format((v or 0)|abs) }}{% endmacro %}
 {% block content %}
 <div class="dashboard-container"><div class="main-content">
@@ -60,10 +60,10 @@
               <label class="loan-span-2"><span>Nota</span><input name="nota" maxlength="255" value="{{ c.nota or '' }}"></label>
               <button class="primary-button loan-span-2" type="submit">Guardar cambios</button>
             </form>
-            <form method="post" action="{{ url_for('eliminar_banco', cuenta_id=c.id) }}" class="loan-delete" onsubmit="return confirm('¿Eliminar la cuenta {{ c.banco }}?');">
-              <button type="submit">Eliminar cuenta</button>
-            </form>
           </details>
+            <form method="post" action="{{ url_for('eliminar_banco', cuenta_id=c.id) }}" class="loan-delete bank-delete" onsubmit="return confirm('¿Eliminar la cuenta {{ c.banco }}? Esto no se puede deshacer.');">
+              <button type="submit">🗑️ Eliminar cuenta</button>
+            </form>
         </article>
         {% else %}<p class="loan-empty">Todavía no tienes cuentas. Agrega la primera arriba.</p>{% endfor %}
       </div>
@@ -116,10 +116,10 @@
               <label><span>Nota</span><input name="nota" maxlength="255" value="{{ t.nota or '' }}"></label>
               <button class="primary-button loan-span-2" type="submit">Guardar cambios</button>
             </form>
-            <form method="post" action="{{ url_for('eliminar_tarjeta', tarjeta_id=t.id) }}" class="loan-delete" onsubmit="return confirm('¿Eliminar la tarjeta {{ t.banco }}?');">
-              <button type="submit">Eliminar tarjeta</button>
-            </form>
           </details>
+            <form method="post" action="{{ url_for('eliminar_tarjeta', tarjeta_id=t.id) }}" class="loan-delete bank-delete" onsubmit="return confirm('¿Eliminar la tarjeta {{ t.banco }}? Esto no se puede deshacer.');">
+              <button type="submit">🗑️ Eliminar tarjeta</button>
+            </form>
         </article>
         {% else %}<p class="loan-empty">No tienes tarjetas anotadas.</p>{% endfor %}
       </div>

@@ -32,3 +32,5 @@
 .loan-tag.soon{background:#fff1d6;color:#9a5800}
 .card-new>summary{background:#7a2f4b}
 #tarjetas{margin-top:18px;scroll-margin-top:80px}
+.bank-delete{margin-top:6px}
+.bank-delete button{text-decoration:none;font-size:.86rem}
