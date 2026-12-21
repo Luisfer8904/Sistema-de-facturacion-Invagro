@@ -27,8 +27,10 @@
           <h2>{{ f.nombre }}</h2>
           <p>{{ f.ubicacion or f.direccion or "Ubicación pendiente" }} · {{ today.strftime('%d/%m/%Y') }}</p>
           <div class="ganaderia-owner-actions">
-            <a class="ganaderia-primary" href="/ganaderia/fincas/{{ f.id }}/animales">Ver animales</a>
-            <a class="ganaderia-hero-secondary" href="/ganaderia/fincas/{{ f.id }}">Expediente de la finca</a>
+            <a class="ganaderia-primary" href="/ganaderia/fincas/{{ f.id }}/animales?new=1">+ Nuevo animal</a>
+            <a class="ganaderia-primary" href="/ganaderia/fincas/{{ f.id }}/actividades#registrar">+ Registrar actividad</a>
+            <a class="ganaderia-hero-secondary" href="/ganaderia/fincas/{{ f.id }}/animales">Ver animales</a>
+            <a class="ganaderia-hero-secondary" href="/ganaderia/fincas/{{ f.id }}">Ver finca</a>
           </div>
         </section>
 
@@ -48,7 +50,7 @@
               {% for key, label in [("vacas", "Vacas"), ("novillas", "Novillas"), ("terneras", "Terneras"), ("toros", "Toros"), ("novillos", "Novillos"), ("terneros", "Terneros"), ("sin_edad", "Sin fecha de nacimiento")] %}
                 {% if o.categories[key] %}<div><span>{{ label }}</span><b>{{ o.categories[key] }}</b></div>{% endif %}
               {% endfor %}
-              {% if not o.animals_total %}<div class="ganaderia-dashboard-empty"><strong>Sin animales activos</strong><span>Tu veterinario registrará el hato.</span></div>{% endif %}
+              {% if not o.animals_total %}<div class="ganaderia-dashboard-empty"><strong>Sin animales activos</strong><span>Toca "+ Nuevo animal" para registrar el primero.</span></div>{% endif %}
             </div>
             <p class="ganaderia-owner-note">Terneros: menos de 1 año · Novillos: 1 a 2 años · Adultos: más de 2 años.</p>
           </article>

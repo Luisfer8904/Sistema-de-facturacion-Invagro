@@ -10037,3 +10037,10 @@ a.cd-item-main { color: inherit; text-decoration: none; }
   .ganaderia-owner-actions a { flex: 1 1 100%; }
   .ganaderia-access-form form { grid-template-columns: 1fr; }
 }
+
+/* Propietario: acciones de registro en el panel */
+#registrar { scroll-margin-top: 80px; }
+@media (max-width: 700px) {
+  .ganaderia-owner-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .ganaderia-owner-actions a { padding: 0 8px; text-align: center; font-size: .86rem; }
+}

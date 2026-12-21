@@ -3536,8 +3536,6 @@ def create_app():
             "observaciones": "",
         }
         if request.method == "POST":
-            if current.rol not in {"superadmin", "veterinario"}:
-                abort(403)
             form_values = {key: request.form.get(key, "").strip() for key in form_values}
             sex = form_values["sexo"] if form_values["sexo"] in {"hembra", "macho"} else "hembra"
             birth_date = parse_optional_date(form_values["fecha_nacimiento"])
@@ -3649,7 +3647,7 @@ def create_app():
         )
 
     @app.post("/ganaderia/fincas/<int:finca_id>/animales/<int:animal_id>/mover")
-    @ganaderia_operador_required
+    @ganaderia_login_required
     def ganaderia_mover_animal(finca_id, animal_id):
         current = ganaderia_current_user()
         finca = ganaderia_get_accessible_farm_or_404(finca_id)
@@ -3693,7 +3691,7 @@ def create_app():
             return redirect(url_for("ganaderia_animales", finca_id=finca.id, move_error="No se pudo mover el animal."))
 
     @app.post("/ganaderia/fincas/<int:finca_id>/potreros")
-    @ganaderia_operador_required
+    @ganaderia_login_required
     def ganaderia_crear_potrero(finca_id):
         finca = ganaderia_get_accessible_farm_or_404(finca_id)
         name = request.form.get("nombre", "").strip()
@@ -3893,7 +3891,7 @@ def create_app():
         )
 
     @app.post("/ganaderia/fincas/<int:finca_id>/animales/<int:animal_id>/editar")
-    @ganaderia_operador_required
+    @ganaderia_login_required
     def ganaderia_editar_animal(finca_id, animal_id):
         finca = ganaderia_get_accessible_farm_or_404(finca_id)
         animal = GanaderiaAnimal.query.filter_by(id=animal_id, finca_id=finca.id).first_or_404()
@@ -4308,9 +4306,10 @@ def create_app():
             "destete", "identificacion", "movimiento", "visita", "manejo",
         }
         if request.method == "POST":
-            if current.rol not in {"superadmin", "veterinario"}:
-                abort(403)
             activity_type = request.form.get("tipo", "").strip().lower()
+            # La palpacion es un diagnostico: solo la registra el veterinario.
+            if activity_type == "palpacion" and current.rol not in {"superadmin", "veterinario"}:
+                abort(403)
             activity_mode = request.form.get("modo", "individual").strip().lower()
             animal_id = request.form.get("animal_id", type=int)
             animal = GanaderiaAnimal.query.filter_by(id=animal_id, finca_id=finca.id).first() if animal_id else None
@@ -4631,7 +4630,7 @@ def create_app():
         return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id))
 
     @app.post("/ganaderia/fincas/<int:finca_id>/potreros/<int:potrero_id>/editar")
-    @ganaderia_operador_required
+    @ganaderia_login_required
     def ganaderia_editar_potrero(finca_id, potrero_id):
         finca = ganaderia_get_accessible_farm_or_404(finca_id)
         paddock = GanaderiaPotrero.query.filter_by(id=potrero_id, finca_id=finca.id).first_or_404()
@@ -4666,10 +4665,14 @@ def create_app():
         return redirect(url_for("ganaderia_potrero_detalle", finca_id=finca.id, potrero_id=paddock.id, edited="1"))
 
     @app.post("/ganaderia/fincas/<int:finca_id>/actividades/<int:actividad_id>/eliminar")
-    @ganaderia_operador_required
+    @ganaderia_login_required
     def ganaderia_eliminar_actividad(finca_id, actividad_id):
         finca = ganaderia_get_accessible_farm_or_404(finca_id)
         activity = GanaderiaActividad.query.filter_by(id=actividad_id, finca_id=finca.id).first_or_404()
+        current = ganaderia_current_user()
+        # El propietario solo puede borrar lo que el mismo registro.
+        if current.rol not in {"superadmin", "veterinario"} and activity.realizada_por_user_id != current.id:
+            abort(403)
         animal = (
             GanaderiaAnimal.query.filter_by(id=activity.animal_id, finca_id=finca.id).first()
             if activity.animal_id

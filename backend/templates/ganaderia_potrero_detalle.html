@@ -27,10 +27,10 @@
         </section>
 
         <nav class="ganaderia-paddock-quick-actions" aria-label="Acciones rápidas del lote">
-          {% if current.rol in ["superadmin", "veterinario"] %}<a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/animales?new=1&amp;potrero_id={{ paddock.id }}">+ Nuevo animal en este lote</a>{% endif %}
+          {% if current.rol in ["superadmin", "veterinario", "finca"] %}<a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/animales?new=1&amp;potrero_id={{ paddock.id }}">+ Nuevo animal en este lote</a>{% endif %}
           <a class="ganaderia-secondary" href="/ganaderia/fincas/{{ finca.id }}/animales">Mover animales</a>
           <a class="ganaderia-secondary" href="/ganaderia/fincas/{{ finca.id }}/actividades">Registrar actividad</a>
-          {% if current.rol in ["superadmin", "veterinario"] %}<button class="ganaderia-secondary" type="button" onclick="document.getElementById('editPaddockDialog').showModal()">Editar espacio</button>{% endif %}
+          {% if current.rol in ["superadmin", "veterinario", "finca"] %}<button class="ganaderia-secondary" type="button" onclick="document.getElementById('editPaddockDialog').showModal()">Editar espacio</button>{% endif %}
         </nav>
 
         <section class="ganaderia-user-list">
@@ -53,7 +53,7 @@
       </main>
     </div>
   </div>
-  {% if current.rol in ["superadmin", "veterinario"] %}
+  {% if current.rol in ["superadmin", "veterinario", "finca"] %}
     <dialog class="ganaderia-modal" id="editPaddockDialog">
       <div class="ganaderia-modal-header"><div><span>ESPACIO PRODUCTIVO</span><h2>Editar {{ paddock.nombre }}</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('editPaddockDialog').close()">×</button></div>
       <form class="ganaderia-animal-modal-form" method="post" action="/ganaderia/fincas/{{ finca.id }}/potreros/{{ paddock.id }}/editar">

@@ -14,7 +14,7 @@
         {% if created %}<div class="ganaderia-success">Espacio creado correctamente.</div>{% endif %}
         <section class="ganaderia-paddock-inventory">
           <div class="ganaderia-user-list">
-            <div class="ganaderia-panel-heading ganaderia-animal-heading"><div><span>DISTRIBUCIÓN</span><h2>Espacios de la finca</h2></div><div class="ganaderia-heading-actions"><strong>{{ paddocks|length }}</strong>{% if current.rol in ["superadmin", "veterinario"] %}<button class="ganaderia-primary" type="button" onclick="document.getElementById('newPaddockDialog').showModal()">+ Nuevo espacio</button>{% endif %}</div></div>
+            <div class="ganaderia-panel-heading ganaderia-animal-heading"><div><span>DISTRIBUCIÓN</span><h2>Espacios de la finca</h2></div><div class="ganaderia-heading-actions"><strong>{{ paddocks|length }}</strong>{% if current.rol in ["superadmin", "veterinario", "finca"] %}<button class="ganaderia-primary" type="button" onclick="document.getElementById('newPaddockDialog').showModal()">+ Nuevo espacio</button>{% endif %}</div></div>
             <div class="ganaderia-paddock-grid">
               {% for item in paddocks %}
                 <a class="ganaderia-paddock-card{% if not item.activo %} inactive{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/potreros/{{ item.id }}">
@@ -32,7 +32,7 @@
       </main>
     </div>
   </div>
-  {% if current.rol in ["superadmin", "veterinario"] %}
+  {% if current.rol in ["superadmin", "veterinario", "finca"] %}
     <dialog class="ganaderia-modal" id="newPaddockDialog" {% if error %}open{% endif %}>
       <div class="ganaderia-modal-header"><div><span>NUEVO ESPACIO</span><h2>Crear espacio productivo</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('newPaddockDialog').close()">×</button></div>
       {% if error %}<div class="form-error">{{ error }}</div>{% endif %}

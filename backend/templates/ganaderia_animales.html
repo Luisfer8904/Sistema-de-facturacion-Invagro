@@ -19,7 +19,7 @@
               <div><span>HATO</span><h2>Inventario de animales</h2></div>
               <div class="ganaderia-heading-actions">
                 <strong>{{ animals|length }}</strong>
-                {% if current.rol in ["superadmin", "veterinario"] %}<button class="ganaderia-primary" type="button" onclick="document.getElementById('newAnimalDialog').showModal()">+ Nuevo animal</button>{% endif %}
+                {% if current.rol in ["superadmin", "veterinario", "finca"] %}<button class="ganaderia-primary" type="button" onclick="document.getElementById('newAnimalDialog').showModal()">+ Nuevo animal</button>{% endif %}
               </div>
             </div>
             <form class="ganaderia-search ganaderia-search-filters" method="get">
@@ -39,7 +39,7 @@
                   <div class="ganaderia-animal-last"><small>Última acción</small><strong>{{ activity_label(last_activity.tipo) if last_activity else "Sin actividad" }}</strong>{% if last_activity %}<em>{{ last_activity.fecha.strftime('%d/%m/%Y') }}</em>{% endif %}</div>
                   <div class="ganaderia-animal-location"><strong>{{ animal.peso_actual or "—" }}{% if animal.peso_actual %} lb{% endif %}</strong><small>{{ paddock_names.get(animal.potrero_id, "Sin potrero") }}</small></div>
                   <span class="ganaderia-status {{ 'active' if animal.estado == 'activo' else 'inactive' }}">{{ animal.estado|capitalize }}</span>
-                  {% if current.rol in ["superadmin", "veterinario"] %}<button class="ganaderia-move-button" type="button" data-animal-id="{{ animal.id }}" data-animal-name="{{ animal.nombre or animal.codigo }}" data-paddock-id="{{ animal.potrero_id or '' }}" onclick="openMoveAnimal(this)">Mover</button>{% endif %}
+                  {% if current.rol in ["superadmin", "veterinario", "finca"] %}<button class="ganaderia-move-button" type="button" data-animal-id="{{ animal.id }}" data-animal-name="{{ animal.nombre or animal.codigo }}" data-paddock-id="{{ animal.potrero_id or '' }}" onclick="openMoveAnimal(this)">Mover</button>{% endif %}
                   <a class="ganaderia-animal-detail-link" href="/ganaderia/fincas/{{ finca.id }}/animales/{{ animal.id }}" aria-label="Ver expediente">→</a>
                 </div>
               {% else %}<div class="ganaderia-empty-state">{% if search or status_filter != "activo" or sex_filter %}<strong>No hay animales con ese filtro</strong><p><a href="/ganaderia/fincas/{{ finca.id }}/animales?estado=todos">Ver todos los animales</a></p>{% else %}<strong>No hay animales activos</strong><p>Registra el primer animal para iniciar su expediente.</p>{% endif %}</div>{% endfor %}
@@ -49,7 +49,7 @@
       </main>
     </div>
   </div>
-  {% if current.rol in ["superadmin", "veterinario"] %}
+  {% if current.rol in ["superadmin", "veterinario", "finca"] %}
     <dialog class="ganaderia-modal" id="newAnimalDialog">
       <div class="ganaderia-modal-header"><div><span>NUEVO ANIMAL</span><h2>Registrar animal</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('newAnimalDialog').close()">×</button></div>
       {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
