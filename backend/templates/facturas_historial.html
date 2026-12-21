@@ -16,7 +16,7 @@
           </div>
         {% endif %}
         <section class="invoice-history-filters" aria-label="Filtros del historial">
-          <input id="invoice-history-search" type="search" placeholder="Buscar por cliente, factura o vendedor" />
+          <input id="invoice-history-search" type="search" placeholder="Buscar por cliente o factura" />
           <label class="invoice-date-field">
             <span>Desde</span>
             <input id="invoice-history-from" type="date" />
@@ -30,7 +30,7 @@
 
         <section class="invoice-history-table" aria-label="Facturas emitidas">
           <div class="invoice-history-table-head" aria-hidden="true">
-            <span>Factura</span><span>Cliente</span><span>Vendedor</span>
+            <span>Factura</span><span>Cliente</span>
             <span>Fecha</span><span>Total</span><span>Estado</span>
           </div>
           <div id="invoice-history-results">
@@ -39,13 +39,12 @@
                 class="invoice-history-table-row"
                 href="{{ url_for('factura_detalle', factura_id=factura.id) }}"
                 data-history-row
-                data-search="{{ factura.numero_factura }} {{ factura.cliente }} {{ factura.vendedor }} {{ factura.estado_label }}"
+                data-search="{{ factura.numero_factura }} {{ factura.cliente }} {{ factura.estado_label }}"
                 data-date="{{ factura.fecha.strftime('%Y-%m-%d') if factura.fecha else '' }}"
                 aria-label="Abrir la factura {{ factura.numero_factura }} de {{ factura.cliente }}"
               >
                 <strong>{{ factura.numero_factura }}</strong>
                 <span>{{ factura.cliente }}</span>
-                <span>{{ factura.vendedor }}</span>
                 <span>{{ factura.fecha_label }}</span>
                 <strong>L {{ "%.2f"|format(factura.total or 0) }}</strong>
                 <span class="invoice-status invoice-status-{{ factura.estado_label|lower }}">{{ factura.estado_label }}</span>

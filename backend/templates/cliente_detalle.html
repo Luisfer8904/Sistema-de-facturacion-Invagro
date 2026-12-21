@@ -118,8 +118,7 @@
                             data-id="{{ f.id }}"
                             data-invoice="{{ f.numero }}"
                             data-date="{{ f.fecha }}"
-                            data-balance="{{ '%.2f'|format(f.saldo) }}"
-                            data-collector="{{ f.vendedor_id or '' }}">
+                            data-balance="{{ '%.2f'|format(f.saldo) }}">
                       Cobrar
                     </button>
                   {% if f.pdf_url %}
@@ -260,15 +259,6 @@
                 </select>
               </label>
               <label>
-                Cobrador
-                <select id="payment-collector" name="cobrador_id" required>
-                  <option value="">Seleccionar cobrador</option>
-                  {% for vendedor in vendedores %}
-                    <option value="{{ vendedor.id }}">{{ vendedor.nombre_completo or vendedor.username }}</option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
                 Valor recibido
                 <span class="money-input-wrap">
                   <span>L</span>
@@ -314,7 +304,6 @@
       const modal = document.getElementById("credit-payment-modal");
       const form = document.getElementById("credit-payment-form");
       const type = document.getElementById("payment-type");
-      const collector = document.getElementById("payment-collector");
       const amount = document.getElementById("payment-amount");
       const help = document.getElementById("payment-amount-help");
       const submit = document.getElementById("payment-submit");
@@ -347,8 +336,6 @@
           document.getElementById("payment-balance").textContent =
             "L " + Number(balance).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
           type.value = "pago";
-          const wanted = button.dataset.collector || "";
-          collector.value = Array.from(collector.options).some((o) => o.value === wanted) ? wanted : "";
           update();
           modal.classList.add("open");
           modal.setAttribute("aria-hidden", "false");

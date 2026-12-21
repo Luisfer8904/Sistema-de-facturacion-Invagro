@@ -46,7 +46,7 @@
           <div>
             <span class="invoice-detail-eyebrow">RECIBO · {{ factura.fecha.strftime('%d %b %Y') if factura.fecha else 'SIN FECHA' }}</span>
             <h1>{{ factura.numero_factura }}</h1>
-            <p>{{ cliente.nombre if cliente else 'Cliente no disponible' }} · Atendido por {{ vendedor }}</p>
+            <p>{{ cliente.nombre if cliente else 'Cliente no disponible' }}</p>
           </div>
           <span class="invoice-status invoice-status-{{ estado|lower }}">{{ estado }}</span>
         </section>
@@ -67,7 +67,6 @@
               <div><span>Teléfono</span><strong>{{ cliente.telefono if cliente and cliente.telefono else 'No registrado' }}</strong></div>
               <div><span>Correo</span><strong>{{ cliente.email if cliente and cliente.email else 'No registrado' }}</strong></div>
               <div class="invoice-info-wide"><span>Dirección</span><strong>{{ cliente.direccion if cliente and cliente.direccion else 'No registrada' }}</strong></div>
-              <div><span>Vendedor</span><strong>{{ vendedor }}</strong></div>
             </div>
             <div class="invoice-total-breakdown">
               <div><span>Subtotal</span><strong>L {{ "%.2f"|format(factura.subtotal or 0) }}</strong></div>

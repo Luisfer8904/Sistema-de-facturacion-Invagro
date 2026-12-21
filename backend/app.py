@@ -1626,13 +1626,6 @@ def create_app():
         users = User.query.filter(User.id.in_(valid_ids)).all()
         return {user.id: get_user_display_name(user) for user in users}
 
-    def get_active_vendedores():
-        return (
-            User.query.filter_by(activo=True, rol="vendedor")
-            .order_by(User.nombre_completo.asc(), User.username.asc())
-            .all()
-        )
-
     def create_invoice_pdf(
         file_path,
         settings,
@@ -1740,7 +1733,6 @@ def create_app():
         # --- Datos del cliente y de la venta en un recuadro ---
         tipo_texto = "CONTADO" if tipo == "contado" else "CREDITO"
         cajero = get_user_display_name(cajero_usuario)
-        vendedor = get_user_display_name(vendedor_usuario)
         estado = invoice.estado.upper() if invoice.estado else "-"
         cliente_nombre = cliente.nombre if cliente else "N/A"
         cliente_telefono = cliente.telefono if cliente else None
@@ -1757,7 +1749,7 @@ def create_app():
         info_rows.append(
             [
                 Paragraph(
-                    f"<b>CAJERO:</b> {esc(cajero)} &nbsp;&nbsp; <b>VENDEDOR:</b> {esc(vendedor)}",
+                    f"<b>CAJERO:</b> {esc(cajero)}",
                     base_style,
                 ),
                 field("TERMINOS", tipo_texto),
@@ -2295,14 +2287,12 @@ def create_app():
         story.append(header_table)
         story.append(Spacer(1, 12))
 
-        cobrador = usuario.nombre_completo if usuario and usuario.nombre_completo else (usuario.username if usuario else "-")
         saldo_restante = cobro.saldo or Decimal("0")
         info_data = [
             ["Cobro", cobro.numero_cobro or "-"],
             ["Persona", cobro.nombre or "-"],
             ["Telefono", cobro.telefono or "-"],
             ["Concepto", cobro.concepto or "-"],
-            ["Cobrador", cobrador],
         ]
         info_table = Table(info_data, colWidths=[110, 402])
         info_table.setStyle(
@@ -2441,6 +2431,10 @@ def create_app():
             return redirect(url_for("aves_dashboard"))
         if portal_target == "ganaderia" and not path.startswith("/ganaderia/"):
             return redirect(url_for("ganaderia_dashboard"))
+        if portal_target == "interno" and session.get("rol") != "admin":
+            # Sistema de uso personal: solo administradores
+            session.clear()
+            return redirect(url_for("login"))
         if portal_target == "interno" and (
             path == "/dashboard-aves"
             or path.startswith("/aves/")
@@ -3024,6 +3018,12 @@ def create_app():
                 return render_template(
                     "login.html",
                     error="Usuario o contrasena incorrectos.",
+                    portal=portal_target,
+                )
+            if portal_target == "interno" and (getattr(user, "rol", None) or "admin") != "admin":
+                return render_template(
+                    "login.html",
+                    error="Esta cuenta ya no tiene acceso. El sistema es de uso personal.",
                     portal=portal_target,
                 )
 
@@ -5198,102 +5198,6 @@ def create_app():
         now = datetime.utcnow()
         cutoff = now - timedelta(days=30)
 
-        # ===== Dashboard para VENDEDOR (KPIs propios del mes) =====
-        if current_user_is_vendedor():
-            uid = current_user_id()
-            inicio_mes = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            try:
-                pedidos_mes_count = (
-                    Pedido.query
-                    .filter(Pedido.usuario_id == uid, Pedido.fecha >= inicio_mes)
-                    .count()
-                )
-                pedidos_mes_total = (
-                    db.session.query(func.coalesce(func.sum(Pedido.total), 0))
-                    .filter(Pedido.usuario_id == uid, Pedido.fecha >= inicio_mes)
-                    .scalar()
-                    or 0
-                )
-                pedidos_pendientes_count = (
-                    Pedido.query
-                    .filter(
-                        Pedido.usuario_id == uid,
-                        or_(Pedido.estado.is_(None), Pedido.estado == "pendiente"),
-                    )
-                    .count()
-                )
-                ventas_mes_total = (
-                    db.session.query(func.coalesce(func.sum(Pedido.total), 0))
-                    .filter(
-                        Pedido.usuario_id == uid,
-                        Pedido.fecha >= inicio_mes,
-                        Pedido.estado == "facturado",
-                    )
-                    .scalar()
-                    or 0
-                )
-                cobros_mes_total = (
-                    db.session.query(func.coalesce(func.sum(AbonoCobroPersonal.monto), 0))
-                    .filter(
-                        AbonoCobroPersonal.usuario_id == uid,
-                        AbonoCobroPersonal.fecha >= inicio_mes,
-                    )
-                    .scalar()
-                    or 0
-                )
-                cobros_mes_count = (
-                    AbonoCobroPersonal.query
-                    .filter(
-                        AbonoCobroPersonal.usuario_id == uid,
-                        AbonoCobroPersonal.fecha >= inicio_mes,
-                    )
-                    .count()
-                )
-                cobros_pendientes_propios = (
-                    CobroPersonal.query
-                    .filter(
-                        CobroPersonal.usuario_id == uid,
-                        CobroPersonal.estado == "pendiente",
-                    )
-                    .count()
-                )
-                cobros_saldo_propio = (
-                    db.session.query(func.coalesce(func.sum(CobroPersonal.saldo), 0))
-                    .filter(
-                        CobroPersonal.usuario_id == uid,
-                        CobroPersonal.estado == "pendiente",
-                    )
-                    .scalar()
-                    or 0
-                )
-                clientes_count = Cliente.query.count()
-            except SQLAlchemyError:
-                db.session.rollback()
-                pedidos_mes_count = 0
-                pedidos_mes_total = 0
-                pedidos_pendientes_count = 0
-                ventas_mes_total = 0
-                cobros_mes_total = 0
-                cobros_mes_count = 0
-                cobros_pendientes_propios = 0
-                cobros_saldo_propio = 0
-                clientes_count = 0
-
-            return render_template(
-                "dashboard_vendedor.html",
-                user=session["user"],
-                mes_label=now.strftime("%B %Y").capitalize(),
-                pedidos_mes_count=pedidos_mes_count,
-                pedidos_mes_total=pedidos_mes_total,
-                pedidos_pendientes_count=pedidos_pendientes_count,
-                ventas_mes_total=ventas_mes_total,
-                cobros_mes_total=cobros_mes_total,
-                cobros_mes_count=cobros_mes_count,
-                cobros_pendientes_propios=cobros_pendientes_propios,
-                cobros_saldo_propio=cobros_saldo_propio,
-                clientes_count=clientes_count,
-            )
-
         # ===== Dashboard ADMIN (vista completa, como antes) =====
         try:
             clientes_count = Cliente.query.count()
@@ -6752,160 +6656,6 @@ def create_app():
             return redirect(url_for("personal_portal"))
         return redirect(url_for("login"))
 
-    # =========================================================
-    # GESTIÓN DE USUARIOS (solo admin)
-    # =========================================================
-    @app.get("/usuarios")
-    @admin_required
-    def usuarios():
-        try:
-            usuarios_list = User.query.order_by(
-                User.activo.desc(), User.rol.asc(), User.username.asc()
-            ).all()
-        except SQLAlchemyError:
-            db.session.rollback()
-            usuarios_list = []
-        return render_template(
-            "usuarios.html",
-            user=session["user"],
-            usuarios=usuarios_list,
-        )
-
-    @app.route("/usuarios/nuevo", methods=["GET", "POST"])
-    @admin_required
-    def crear_usuario():
-        error = None
-        if request.method == "POST":
-            username = request.form.get("username", "").strip().lower()
-            password = request.form.get("password", "")
-            password2 = request.form.get("password2", "")
-            nombre_completo = request.form.get("nombre_completo", "").strip() or None
-            email = request.form.get("email", "").strip().lower() or None
-            rol = (request.form.get("rol") or "vendedor").strip().lower()
-            activo = request.form.get("activo") == "on" or request.method == "POST"
-
-            if rol not in ("admin", "vendedor", "contador"):
-                rol = "vendedor"
-
-            if not username or not password:
-                error = "Usuario y contraseña son obligatorios."
-            elif len(password) < 6:
-                error = "La contraseña debe tener al menos 6 caracteres."
-            elif password != password2:
-                error = "Las contraseñas no coinciden."
-            elif User.query.filter_by(username=username).first():
-                error = "Ya existe un usuario con ese nombre."
-            else:
-                try:
-                    nuevo = User(
-                        username=username,
-                        password=generate_password_hash(password),
-                        nombre_completo=nombre_completo,
-                        email=email,
-                        rol=rol,
-                        activo=True,
-                        fecha_creacion=datetime.utcnow(),
-                    )
-                    db.session.add(nuevo)
-                    db.session.commit()
-                    return redirect(url_for("usuarios"))
-                except SQLAlchemyError as exc:
-                    db.session.rollback()
-                    error = f"No se pudo crear el usuario: {exc}"
-
-        return render_template(
-            "usuario_form.html",
-            user=session["user"],
-            usuario=None,
-            error=error,
-            modo="nuevo",
-        )
-
-    @app.route("/usuarios/<int:usuario_id>/editar", methods=["GET", "POST"])
-    @admin_required
-    def editar_usuario(usuario_id):
-        usuario = User.query.get_or_404(usuario_id)
-        error = None
-        if request.method == "POST":
-            nombre_completo = request.form.get("nombre_completo", "").strip() or None
-            email = request.form.get("email", "").strip().lower() or None
-            rol = (request.form.get("rol") or usuario.rol or "vendedor").strip().lower()
-            activo = request.form.get("activo") == "on"
-
-            if rol not in ("admin", "vendedor", "contador"):
-                rol = "vendedor"
-
-            # Red de seguridad: no permitir que el último admin pierda el rol o se desactive
-            if usuario.rol == "admin" and (rol != "admin" or not activo):
-                admins_activos = User.query.filter(
-                    User.rol == "admin",
-                    User.activo == True,  # noqa: E712
-                    User.id != usuario.id,
-                ).count()
-                if admins_activos == 0:
-                    error = (
-                        "No puedes quitar el rol admin o desactivar a este usuario: "
-                        "es el último administrador activo."
-                    )
-
-            if not error:
-                try:
-                    usuario.nombre_completo = nombre_completo
-                    usuario.email = email
-                    usuario.rol = rol
-                    usuario.activo = activo
-                    db.session.commit()
-                    return redirect(url_for("usuarios"))
-                except SQLAlchemyError as exc:
-                    db.session.rollback()
-                    error = f"No se pudo actualizar el usuario: {exc}"
-
-        return render_template(
-            "usuario_form.html",
-            user=session["user"],
-            usuario=usuario,
-            error=error,
-            modo="editar",
-        )
-
-    @app.post("/usuarios/<int:usuario_id>/password")
-    @admin_required
-    def cambiar_password_usuario(usuario_id):
-        usuario = User.query.get_or_404(usuario_id)
-        nueva = request.form.get("password", "")
-        nueva2 = request.form.get("password2", "")
-        if not nueva or len(nueva) < 6 or nueva != nueva2:
-            return redirect(url_for("editar_usuario", usuario_id=usuario_id))
-        try:
-            usuario.password = generate_password_hash(nueva)
-            db.session.commit()
-        except SQLAlchemyError:
-            db.session.rollback()
-        return redirect(url_for("usuarios"))
-
-    @app.post("/usuarios/<int:usuario_id>/delete")
-    @admin_required
-    def eliminar_usuario(usuario_id):
-        usuario = User.query.get_or_404(usuario_id)
-        # No permitir auto-eliminación
-        if usuario.username == session.get("user"):
-            return redirect(url_for("usuarios"))
-        # No permitir quedarse sin admin
-        if usuario.rol == "admin":
-            admins_activos = User.query.filter(
-                User.rol == "admin",
-                User.activo == True,  # noqa: E712
-                User.id != usuario.id,
-            ).count()
-            if admins_activos == 0:
-                return redirect(url_for("usuarios"))
-        try:
-            usuario.activo = False
-            db.session.commit()
-        except SQLAlchemyError:
-            db.session.rollback()
-        return redirect(url_for("usuarios"))
-
     @app.route("/clientes", methods=["GET", "POST"])
     def clientes():
         if not session.get("user"):
@@ -8278,7 +8028,31 @@ def create_app():
             db.session.commit()
             return redirect(url_for("ajustes"))
 
-        return render_template("ajustes.html", user=session["user"], settings=settings)
+        return render_template(
+            "ajustes.html",
+            user=session["user"],
+            settings=settings,
+            password_estado=(request.args.get("password") or "").strip(),
+        )
+
+    @app.post("/ajustes/password")
+    @admin_required
+    def cambiar_mi_password():
+        usuario = current_user()
+        actual = request.form.get("password_actual", "")
+        nueva = request.form.get("password", "")
+        nueva2 = request.form.get("password2", "")
+        if not usuario or not check_password_hash(usuario.password, actual):
+            return redirect(url_for("ajustes", password="actual"))
+        if len(nueva) < 6 or nueva != nueva2:
+            return redirect(url_for("ajustes", password="nueva"))
+        try:
+            usuario.password = generate_password_hash(nueva)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("ajustes", password="error"))
+        return redirect(url_for("ajustes", password="ok"))
 
     @app.get("/facturas/credito")
     @admin_required
@@ -8318,7 +8092,6 @@ def create_app():
         vendedores_map = build_user_name_map(
             [factura.usuario_id for factura in facturas_raw if factura.usuario_id]
         )
-        vendedores = get_active_vendedores()
         facturas = []
         for factura in facturas_raw:
             fecha_label = factura.fecha.strftime("%d/%m/%Y") if factura.fecha else "-"
@@ -8374,7 +8147,6 @@ def create_app():
             user=session["user"],
             facturas=facturas,
             clientes_map=clientes_map,
-            vendedores=vendedores,
             recibo_url=recibo_url,
             whatsapp_url=whatsapp_url,
         )
@@ -8447,127 +8219,6 @@ def create_app():
             pagos=pagos_view,
         )
 
-    @app.get("/comisiones")
-    @admin_required
-    def comisiones():
-        today = datetime.utcnow().date()
-        first_day = today.replace(day=1)
-
-        fecha_inicio_raw = (request.args.get("fecha_inicio") or first_day.isoformat()).strip()
-        fecha_fin_raw = (request.args.get("fecha_fin") or today.isoformat()).strip()
-        vendedor_id_raw = (request.args.get("vendedor_id") or "").strip()
-        porcentaje_raw = (request.args.get("porcentaje") or "5").strip()
-
-        try:
-            fecha_inicio = datetime.strptime(fecha_inicio_raw, "%Y-%m-%d")
-        except ValueError:
-            fecha_inicio = datetime.combine(first_day, datetime.min.time())
-            fecha_inicio_raw = first_day.isoformat()
-        try:
-            fecha_fin_date = datetime.strptime(fecha_fin_raw, "%Y-%m-%d")
-        except ValueError:
-            fecha_fin_date = datetime.combine(today, datetime.min.time())
-            fecha_fin_raw = today.isoformat()
-        fecha_fin = fecha_fin_date.replace(hour=23, minute=59, second=59, microsecond=999999)
-
-        try:
-            porcentaje = Decimal(porcentaje_raw)
-        except Exception:
-            porcentaje = Decimal("5")
-            porcentaje_raw = "5"
-        porcentaje = max(Decimal("0"), min(Decimal("100"), porcentaje))
-
-        vendedores = get_active_vendedores()
-        vendedores_map = {vendedor.id: get_user_display_name(vendedor) for vendedor in vendedores}
-        vendedor_id = None
-        if vendedor_id_raw.isdigit():
-            posible_id = int(vendedor_id_raw)
-            if posible_id in vendedores_map:
-                vendedor_id = posible_id
-
-        try:
-            pagos_raw = (
-                db.session.query(AbonoFactura, FacturaContado, Cliente, User)
-                .join(FacturaContado, AbonoFactura.factura_id == FacturaContado.id)
-                .outerjoin(Cliente, FacturaContado.cliente_id == Cliente.id)
-                .join(User, AbonoFactura.usuario_id == User.id)
-                .filter(
-                    User.rol == "vendedor",
-                    AbonoFactura.fecha >= fecha_inicio,
-                    AbonoFactura.fecha <= fecha_fin,
-                )
-                .order_by(AbonoFactura.fecha.desc())
-            )
-            if vendedor_id:
-                pagos_raw = pagos_raw.filter(AbonoFactura.usuario_id == vendedor_id)
-            pagos_raw = pagos_raw.all()
-        except SQLAlchemyError:
-            db.session.rollback()
-            pagos_raw = []
-
-        vendedores_venta_map = build_user_name_map(
-            [
-                factura.usuario_id
-                for _, factura, _, _ in pagos_raw
-                if factura and factura.usuario_id
-            ]
-        )
-        porcentaje_factor = porcentaje / Decimal("100")
-        total_cobrado = Decimal("0")
-        total_comision = Decimal("0")
-        breakdown = {}
-        commission_rows = []
-
-        for abono, factura, cliente, cobrador in pagos_raw:
-            monto = abono.monto or Decimal("0")
-            comision = (monto * porcentaje_factor).quantize(Decimal("0.01"))
-            cobrador_nombre = get_user_display_name(cobrador, fallback="N/A")
-            vendedor_venta = (
-                vendedores_venta_map.get(factura.usuario_id, "General")
-                if factura
-                else "General"
-            )
-            total_cobrado += monto
-            total_comision += comision
-            bucket = breakdown.setdefault(
-                cobrador_nombre,
-                {"vendedor": cobrador_nombre, "cobrado": Decimal("0"), "comision": Decimal("0"), "cantidad": 0},
-            )
-            bucket["cobrado"] += monto
-            bucket["comision"] += comision
-            bucket["cantidad"] += 1
-            commission_rows.append(
-                {
-                    "fecha_label": abono.fecha.strftime("%d/%m/%Y") if abono.fecha else "-",
-                    "numero_factura": factura.numero_factura if factura else "-",
-                    "cliente": cliente.nombre if cliente else "N/A",
-                    "vendedor_venta": vendedor_venta,
-                    "cobrador": cobrador_nombre,
-                    "monto": monto,
-                    "comision": comision,
-                }
-            )
-
-        breakdown_rows = sorted(
-            breakdown.values(),
-            key=lambda item: (item["cobrado"], item["cantidad"]),
-            reverse=True,
-        )
-
-        return render_template(
-            "comisiones.html",
-            user=session["user"],
-            vendedores=vendedores,
-            vendedor_id=vendedor_id,
-            porcentaje=porcentaje,
-            fecha_inicio=fecha_inicio_raw,
-            fecha_fin=fecha_fin_raw,
-            commission_rows=commission_rows,
-            breakdown_rows=breakdown_rows,
-            total_cobrado=total_cobrado,
-            total_comision=total_comision,
-            total_cobros=len(commission_rows),
-        )
 
     @app.route("/cobros-personales", methods=["GET", "POST"])
     def cobros_personales():
@@ -9825,13 +9476,8 @@ def create_app():
         recibo_filename = None
         try:
             usuario = User.query.filter_by(username=session["user"]).first()
-            cobrador_id_raw = (request.form.get("cobrador_id") or "").strip()
             cobrador = usuario
-            if cobrador_id_raw.isdigit():
-                posible_cobrador = User.query.get(int(cobrador_id_raw))
-                if posible_cobrador and posible_cobrador.activo:
-                    cobrador = posible_cobrador
-            usuario_id = cobrador.id if cobrador else None
+            usuario_id = usuario.id if usuario else None
             saldo = (factura.total or Decimal("0")) - (factura.pago or Decimal("0"))
             if saldo > 0:
                 abono = AbonoFactura(
@@ -9895,13 +9541,8 @@ def create_app():
         recibo_filename = None
         try:
             usuario = User.query.filter_by(username=session["user"]).first()
-            cobrador_id_raw = (request.form.get("cobrador_id") or "").strip()
             cobrador = usuario
-            if cobrador_id_raw.isdigit():
-                posible_cobrador = User.query.get(int(cobrador_id_raw))
-                if posible_cobrador and posible_cobrador.activo:
-                    cobrador = posible_cobrador
-            usuario_id = cobrador.id if cobrador else None
+            usuario_id = usuario.id if usuario else None
             abono = AbonoFactura(
                 factura_id=factura.id,
                 usuario_id=usuario_id,
@@ -10280,11 +9921,6 @@ def create_app():
 
         saldo_credito = sum((f["saldo"] for f in facturas_pendientes), Decimal("0"))
         saldo_cobros = sum((c["saldo"] for c in cobros_pendientes), Decimal("0"))
-        try:
-            vendedores = get_active_vendedores()
-        except SQLAlchemyError:
-            db.session.rollback()
-            vendedores = []
         recibo_url = None
         recibo_filename = (request.args.get("recibo") or "").strip()
         if recibo_filename and "/" not in recibo_filename:
@@ -10295,7 +9931,6 @@ def create_app():
             "cliente_detalle.html",
             user=session["user"],
             cliente=cliente,
-            vendedores=vendedores,
             recibo_url=recibo_url,
             pago_estado=pago_estado,
             facturas_pendientes=facturas_pendientes,

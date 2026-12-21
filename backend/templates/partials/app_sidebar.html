@@ -9,40 +9,28 @@
   </div>
 
   <nav class="sidebar-nav app-sidebar-nav">
-    {% if current_user_role != "vendedor" %}
-      <a class="sidebar-new-sale{% if current_path == '/facturacion' or current_path.startswith('/pedidos') %} active{% endif %}" href="/facturacion">
-        <span class="app-nav-emoji" aria-hidden="true">💰</span>
-        <span class="nav-text">Nueva venta</span>
-      </a>
-    {% endif %}
+    <a class="sidebar-new-sale{% if current_path == '/facturacion' or current_path.startswith('/pedidos') %} active{% endif %}" href="/facturacion">
+      <span class="app-nav-emoji" aria-hidden="true">💰</span>
+      <span class="nav-text">Nueva venta</span>
+    </a>
 
     <span class="app-nav-section">Principal</span>
-    <a class="nav-item{% if current_path == '/dashboard' %} active{% endif %}" href="/dashboard"><span class="app-nav-emoji" aria-hidden="true">🏠</span><span class="nav-text">{% if current_user_role == "vendedor" %}Mi panel{% else %}Dashboard{% endif %}</span></a>
-    {% if current_user_role == "vendedor" %}
-      <a class="nav-item{% if current_path.startswith('/pedidos') %} active{% endif %}" href="/pedidos"><span class="app-nav-emoji" aria-hidden="true">📄</span><span class="nav-text">Facturas guardadas</span></a>
-    {% endif %}
-
-    {% if current_user_role != "vendedor" %}
-      <a class="nav-item{% if current_path.startswith('/facturas/historial') or (current_path.startswith('/facturas/') and current_path.endswith('/detalle')) %} active{% endif %}" href="/facturas/historial"><span class="app-nav-emoji" aria-hidden="true">🧾</span><span class="nav-text">Facturas</span></a>
-      <a class="nav-item{% if current_path.startswith('/facturas/credito') %} active{% endif %}" href="/facturas/credito"><span class="app-nav-emoji" aria-hidden="true">💵</span><span class="nav-text">Por cobrar</span></a>
-      <a class="nav-item{% if current_path.startswith('/pagos') %} active{% endif %}" href="/pagos"><span class="app-nav-emoji" aria-hidden="true">🏦</span><span class="nav-text">Pagos</span></a>
-    {% endif %}
+    <a class="nav-item{% if current_path == '/dashboard' %} active{% endif %}" href="/dashboard"><span class="app-nav-emoji" aria-hidden="true">🏠</span><span class="nav-text">Dashboard</span></a>
+    <a class="nav-item{% if current_path.startswith('/facturas/historial') or (current_path.startswith('/facturas/') and current_path.endswith('/detalle')) %} active{% endif %}" href="/facturas/historial"><span class="app-nav-emoji" aria-hidden="true">🧾</span><span class="nav-text">Facturas</span></a>
+    <a class="nav-item{% if current_path.startswith('/facturas/credito') %} active{% endif %}" href="/facturas/credito"><span class="app-nav-emoji" aria-hidden="true">💵</span><span class="nav-text">Por cobrar</span></a>
+    <a class="nav-item{% if current_path.startswith('/pagos') %} active{% endif %}" href="/pagos"><span class="app-nav-emoji" aria-hidden="true">🏦</span><span class="nav-text">Pagos</span></a>
 
     <a class="nav-item{% if current_path.startswith('/cobros-personales') %} active{% endif %}" href="/cobros-personales"><span class="app-nav-emoji" aria-hidden="true">💲</span><span class="nav-text">Cobros personales</span></a>
-    {% if current_user_role == "admin" %}
-      <a class="nav-item{% if current_path.startswith('/prestamos') %} active{% endif %}" href="/prestamos"><span class="app-nav-emoji" aria-hidden="true">🤝</span><span class="nav-text">Préstamos personales</span></a>
-      <a class="nav-item{% if current_path.startswith('/deudas') %} active{% endif %}" href="/deudas"><span class="app-nav-emoji" aria-hidden="true">📌</span><span class="nav-text">Deudas por pagar</span></a>
-      <a class="nav-item{% if current_path.startswith('/bancos') %} active{% endif %}" href="/bancos"><span class="app-nav-emoji" aria-hidden="true">🏛️</span><span class="nav-text">Bancos</span></a>
-    {% endif %}
+    <a class="nav-item{% if current_path.startswith('/prestamos') %} active{% endif %}" href="/prestamos"><span class="app-nav-emoji" aria-hidden="true">🤝</span><span class="nav-text">Préstamos personales</span></a>
+    <a class="nav-item{% if current_path.startswith('/deudas') %} active{% endif %}" href="/deudas"><span class="app-nav-emoji" aria-hidden="true">📌</span><span class="nav-text">Deudas por pagar</span></a>
+    <a class="nav-item{% if current_path.startswith('/bancos') %} active{% endif %}" href="/bancos"><span class="app-nav-emoji" aria-hidden="true">🏛️</span><span class="nav-text">Bancos</span></a>
     <a class="nav-item{% if current_path.startswith('/clientes') %} active{% endif %}" href="/clientes"><span class="app-nav-emoji" aria-hidden="true">👥</span><span class="nav-text">Clientes</span></a>
     <a class="nav-item{% if current_path.startswith('/productos') %} active{% endif %}" href="/productos"><span class="app-nav-emoji" aria-hidden="true">📦</span><span class="nav-text">Productos</span></a>
 
-    {% if current_user_role != "vendedor" %}
-      <span class="app-nav-section">Análisis</span>
-      <a class="nav-item{% if current_path.startswith('/reportes') or current_path.startswith('/comisiones') %} active{% endif %}" href="/reportes"><span class="app-nav-emoji" aria-hidden="true">📊</span><span class="nav-text">Reportes</span></a>
-      <span class="app-nav-section">Configuración</span>
-      <a class="nav-item{% if current_path.startswith('/ajustes') or current_path.startswith('/usuarios') %} active{% endif %}" href="/ajustes"><span class="app-nav-emoji" aria-hidden="true">⚙️</span><span class="nav-text">Configuración</span></a>
-    {% endif %}
+    <span class="app-nav-section">Análisis</span>
+    <a class="nav-item{% if current_path.startswith('/reportes') %} active{% endif %}" href="/reportes"><span class="app-nav-emoji" aria-hidden="true">📊</span><span class="nav-text">Reportes</span></a>
+    <span class="app-nav-section">Configuración</span>
+    <a class="nav-item{% if current_path.startswith('/ajustes') %} active{% endif %}" href="/ajustes"><span class="app-nav-emoji" aria-hidden="true">⚙️</span><span class="nav-text">Configuración</span></a>
   </nav>
 
   <div class="app-sidebar-footer">
