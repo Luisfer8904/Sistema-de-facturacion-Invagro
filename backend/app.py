@@ -3589,10 +3589,28 @@ def create_app():
             animal.id: animal.nombre or animal.codigo
             for animal in GanaderiaAnimal.query.filter(GanaderiaAnimal.id.in_(animal_ids)).all()
         } if animal_ids else {}
+        overview = ganaderia_farm_overview(finca, today)
+        birth_items = [
+            item for item in ganaderia_pending_followups([finca.id])
+            if ganaderia_is_birth_followup(item)
+        ]
+        recent_births = (
+            GanaderiaActividad.query.filter_by(finca_id=finca.id, tipo="parto")
+            .order_by(GanaderiaActividad.fecha.desc(), GanaderiaActividad.id.desc())
+            .limit(5)
+            .all()
+        )
+        births_summary = {
+            "late": sum(1 for item in birth_items if item.proxima_fecha <= today),
+            "next30": sum(1 for item in birth_items if today < item.proxima_fecha <= today + timedelta(days=30)),
+            "recent": recent_births,
+        }
         return render_template(
             "ganaderia_finca_detalle.html",
             current=current,
             finca=finca,
+            overview=overview,
+            births_summary=births_summary,
             milk_days=ganaderia_milk_days(finca.id, today - timedelta(days=6), today),
             brands=ganaderia_farm_brands(finca.id),
             veterinarians=veterinarians,

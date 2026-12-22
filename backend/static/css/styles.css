@@ -10191,3 +10191,23 @@ a.cd-item-main { color: inherit; text-decoration: none; }
 @media (max-width: 700px) { .ganaderia-farm-header:has(.ganaderia-owner-actions) { flex-direction: column; align-items: stretch; } .ganaderia-owner-actions { width: 100%; } .ganaderia-owner-actions .ganaderia-primary { font-size: .9rem; padding: 0 8px; } }
 .ganaderia-account-layout .ganaderia-access-help { margin: 10px 0 18px; }
 @media (max-width: 700px) { .ganaderia-owner-actions .ganaderia-primary { white-space: normal; line-height: 1.15; min-height: 50px; } }
+
+/* Finca como tablero: indicadores, partos y paneles */
+.ganaderia-farm-dashboard-kpis { margin-top: 14px; }
+.ganaderia-panel-link { color: #2f654f; font-size: .85rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.ganaderia-panel-link:hover { color: #96641d; }
+.ganaderia-births-board { margin-top: 14px; }
+.ganaderia-births-stats { margin: 4px 0 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ganaderia-births-stats > div { padding: 12px 14px; display: grid; gap: 2px; background: #f3f7f4; border-radius: 10px; }
+.ganaderia-births-stats strong { color: #1d382c; font-size: 1.5rem; line-height: 1.1; }
+.ganaderia-births-stats span { color: #6f7e76; font-size: .76rem; font-weight: 700; }
+.ganaderia-births-stats > div.alert { background: #fff1f1; }
+.ganaderia-births-stats > div.alert strong { color: #a33c43; }
+.ganaderia-births-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.ganaderia-births-columns h3 { margin: 0 0 6px; color: #78867e; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.ganaderia-brands-inline { margin: 0; }
+@media (min-width: 981px) { .ganaderia-farm-dashboard-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .ganaderia-births-stats { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ganaderia-births-columns { grid-template-columns: 1fr; gap: 14px; }
+}
