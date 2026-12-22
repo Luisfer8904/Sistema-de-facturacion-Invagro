@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Anotar leche de {{ finca.nombre }} | Invagro{% endblock %}
+{% block body_class %}portal-shell-page ganaderia-app-page no-chat{% endblock %}
+{% block content %}
+  <div class="ganaderia-shell">
+    {% set ganaderia_active = "fincas" %}{% set ganaderia_section = "leche" %}{% include "partials/ganaderia_sidebar.html" %}
+    <div class="ganaderia-main">
+      <header class="ganaderia-topbar">
+        <button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button>
+        <div><small>{{ finca.nombre|upper }}</small><h1>Anotar leche</h1></div>
+        <a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}/leche">Volver a leche</a>
+      </header>
+      <main class="ganaderia-content">
+        {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+        {% macro milk_input(name, label) %}<input type="hidden" name="antes_{{ name }}" value="{{ originals[name] }}" /><input name="{{ name }}" value="{{ values[name] }}" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="L" aria-label="{{ label }}" />{% endmacro %}
+        <form class="ganaderia-user-list ganaderia-milk-date" method="get" action="/ganaderia/fincas/{{ finca.id }}/leche/registrar">
+          <label>Día del ordeño<input type="date" name="fecha" value="{{ selected.isoformat() }}" max="{{ today.isoformat() }}" required /></label>
+          <button class="ganaderia-secondary" type="submit">Cambiar día</button>
+        </form>
+        <form class="ganaderia-milk-form" id="milkForm" method="post" action="/ganaderia/fincas/{{ finca.id }}/leche/registrar">
+          <input type="hidden" name="fecha" value="{{ selected.isoformat() }}" />
+          <section class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading"><div><span>{{ selected.strftime('%d/%m/%Y') }}{% if selected == today %} · HOY{% endif %}</span><h2>Litros por vaca</h2></div><strong>{{ cows|length }}</strong></div>
+            <p class="ganaderia-milk-help">Si ordeñas una sola vez al día, llena solo la mañana.</p>
+            {% if cows %}
+              <div class="ganaderia-milk-entry head"><span>Vaca</span><span>Mañana</span><span>Tarde</span></div>
+              {% for cow in cows %}
+                {% set name = cow.nombre or cow.codigo %}
+                <div class="ganaderia-milk-entry" data-cow><div><strong>{{ name }}</strong>{% if cow.nombre %}<small>Arete {{ cow.codigo }}</small>{% endif %}</div>{{ milk_input("vaca_%d_manana"|format(cow.id), "Litros de la mañana de " ~ name) }}{{ milk_input("vaca_%d_tarde"|format(cow.id), "Litros de la tarde de " ~ name) }}</div>
+              {% endfor %}
+              <div class="ganaderia-milk-entry total"><strong>Suma de las vacas</strong><b data-sum="manana">0 L</b><b data-sum="tarde">0 L</b></div>
+            {% else %}<div class="ganaderia-empty-inline">Aquí salen las hembras activas con tipo "Vaca en producción". <a href="/ganaderia/fincas/{{ finca.id }}/animales">Ponles ese tipo en Animales</a>, o anota solo el total de abajo.</div>{% endif %}
+          </section>
+          <section class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading"><div><span>OPCIONAL</span><h2>Total de toda la finca</h2></div></div>
+            <p class="ganaderia-milk-help">Llénalo si mides la leche de todas juntas. Si lo dejas vacío se usa la suma de las vacas; si lo llenas, ese es el total del día.</p>
+            <div class="ganaderia-milk-entry head"><span></span><span>Mañana</span><span>Tarde</span></div>
+            <div class="ganaderia-milk-entry"><div><strong>Toda la finca</strong></div>{{ milk_input("finca_manana", "Litros de la mañana de toda la finca") }}{{ milk_input("finca_tarde", "Litros de la tarde de toda la finca") }}</div>
+          </section>
+          <button class="ganaderia-primary" type="submit">Guardar leche</button>
+        </form>
+      </main>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const form = document.getElementById("milkForm");
+      function updateSums() {
+        ["manana", "tarde"].forEach(function (turn) {
+          const output = form.querySelector("[data-sum=" + turn + "]");
+          if (!output) return;
+          let sum = 0;
+          form.querySelectorAll("[data-cow] input[name^=vaca_][name$=_" + turn + "]").forEach(function (input) {
+            sum += parseFloat(input.value.replace(",", ".")) || 0;
+          });
+          output.textContent = sum.toLocaleString("es-HN", { maximumFractionDigits: 1 }) + " L";
+        });
+      }
+      let changed = {{ "true" if error else "false" }};
+      form.addEventListener("input", function () { changed = true; updateSums(); });
+      form.addEventListener("submit", function () { changed = false; });
+      window.addEventListener("beforeunload", function (event) { if (changed) event.preventDefault(); });
+      updateSums();
+    })();
+  </script>
+{% endblock %}

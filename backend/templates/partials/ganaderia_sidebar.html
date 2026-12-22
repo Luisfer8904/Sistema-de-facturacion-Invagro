@@ -12,6 +12,7 @@
         <a class="{% if ganaderia_section == 'resumen' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}"><span>⌂</span> Resumen</a>
         <a class="{% if ganaderia_section == 'animales' and not request.path.endswith('/padrones') %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/animales"><span>◉</span> Animales</a>
         <a class="{% if request.path.endswith('/padrones') %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/padrones"><span>♂</span> Padrones</a>
+        <a class="{% if ganaderia_section == 'leche' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/leche"><span>◐</span> Leche</a>
         <a class="{% if ganaderia_section == 'fierros' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/fierros"><span>♨&#xFE0E;</span> Fierros</a>
         <a class="{% if ganaderia_section == 'potreros' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/potreros"><span>▦</span> Lotes y potreros</a>
         <a class="{% if ganaderia_section == 'partos' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/partos"><span>◇</span> Próximos partos</a>

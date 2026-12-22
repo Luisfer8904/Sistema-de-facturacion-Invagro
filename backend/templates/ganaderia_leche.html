@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Leche de {{ finca.nombre }} | Invagro{% endblock %}
+{% block body_class %}portal-shell-page ganaderia-app-page no-chat{% endblock %}
+{% block content %}
+  <div class="ganaderia-shell">
+    {% set ganaderia_active = "fincas" %}{% set ganaderia_section = "leche" %}{% include "partials/ganaderia_sidebar.html" %}
+    <div class="ganaderia-main">
+      <header class="ganaderia-topbar">
+        <button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button>
+        <div><small>{{ finca.nombre|upper }}</small><h1>Leche</h1></div>
+        <a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}">Volver a la finca</a>
+      </header>
+      <main class="ganaderia-content">
+        {% if saved %}<div class="ganaderia-success">Leche guardada.</div>{% endif %}
+        <div class="ganaderia-milk-toolbar">
+          <nav class="ganaderia-animal-tabs" aria-label="Periodo">
+            {% for value, label in periods.items() %}<a class="{% if value == period %}active{% endif %}" {% if value == period %}aria-current="true"{% endif %} href="/ganaderia/fincas/{{ finca.id }}/leche?periodo={{ value }}">{{ label }}</a>{% endfor %}
+          </nav>
+          <a class="ganaderia-primary ganaderia-link-button" href="/ganaderia/fincas/{{ finca.id }}/leche/registrar">+ Anotar leche</a>
+        </div>
+        {% if not days %}
+          <div class="ganaderia-user-list"><div class="ganaderia-panel-heading"><div><span>PRODUCCIÓN</span><h2>{{ "Sin leche anotada en este periodo" if has_records else "Todavía no hay leche anotada" }}</h2></div></div>
+          <div class="ganaderia-empty-inline">{{ "Elige un periodo más largo o anota la leche de hoy." if has_records else "Anota los litros de cada vaca, o solo el total del día, y aquí verás las gráficas." }}</div></div>
+        {% else %}
+        <section class="ganaderia-detail-grid ganaderia-milk-kpis">
+          <article><span>Promedio por día</span><strong>{{ "{:,.1f}".format(daily_average) }} L</strong><small>{{ days|length }} {{ "día anotado" if days|length == 1 else "días anotados" }}</small></article>
+          <article><span>Total del periodo</span><strong>{{ "{:,.1f}".format(total) }} L</strong><small>{{ periods[period] }}</small></article>
+          <article><span>Promedio por vaca</span><strong>{% if cow_average is not none %}{{ "{:,.1f}".format(cow_average) }} L{% else %}—{% endif %}</strong><small>{{ "Al día, de las vacas anotadas" if cow_average is not none else "Anota la leche por vaca para verlo" }}</small></article>
+          <article><span>Mejor día</span><strong>{{ "{:,.1f}".format(best_day.litros) }} L</strong><small>{{ best_day.fecha.strftime('%d/%m/%Y') }}</small></article>
+        </section>
+        <section class="ganaderia-user-list ganaderia-weight-history">
+          <div class="ganaderia-panel-heading"><div><span>PRODUCCIÓN</span><h2>{{ "Leche por mes" if period == "365" else "Leche por día" }}</h2></div></div>
+          <figure class="ganaderia-weight-chart" data-milk-chart data-points="{{ points|tojson|forceescape }}" {% if period != "365" and days|length > 1 %}data-average="{{ daily_average|round(1) }}"{% endif %} data-label="{{ "Leche por mes" if period == "365" else "Leche por día" }} en litros, {{ periods[period] }}">
+            <figcaption>Litros. Toca una barra para ver el detalle. {{ "Un mes" if period == "365" else "Un día" }} sin barra no tiene leche anotada.</figcaption>
+            <div class="ganaderia-weight-plot"><div data-plot></div><div class="ganaderia-weight-tooltip" data-tooltip role="status" hidden></div></div>
+          </figure>
+        </section>
+        <section class="ganaderia-farm-summary-grid">
+          <div class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading"><div><span>POR VACA</span><h2>Litros al día por vaca</h2></div><strong>{{ cows|length }}</strong></div>
+            {% macro cow_line(item) %}
+              <a class="ganaderia-milk-cow" href="/ganaderia/fincas/{{ finca.id }}/animales/{{ item.animal.id }}#leche">
+                <div><strong>{{ item.animal.nombre or item.animal.codigo }}</strong><b>{{ "%.1f"|format(item.promedio) }} L</b></div>
+                <span class="ganaderia-milk-bar"><i style="width: {{ (item.promedio / cows[0].promedio * 100)|round(1) if cows[0].promedio else 0 }}%"></i></span>
+                <small>{% if item.animal.nombre %}Arete {{ item.animal.codigo }} · {% endif %}{{ "{:,.1f}".format(item.total) }} L en {{ item.dias }} {{ "día" if item.dias == 1 else "días" }}</small>
+              </a>
+            {% endmacro %}
+            {% for item in cows[:10] %}{{ cow_line(item) }}{% else %}<div class="ganaderia-empty-inline">Anota la leche por vaca para comparar cuál produce más.</div>{% endfor %}
+            {% if cows|length > 10 %}<details class="ganaderia-access-form"><summary>Ver las otras {{ cows|length - 10 }} vacas</summary>{% for item in cows[10:] %}{{ cow_line(item) }}{% endfor %}</details>{% endif %}
+          </div>
+          <div class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading"><div><span>REGISTROS</span><h2>Días anotados</h2></div><strong>{{ days|length }}</strong></div>
+            {% macro day_line(day) %}
+              <a class="ganaderia-summary-line" href="/ganaderia/fincas/{{ finca.id }}/leche/registrar?fecha={{ day.fecha.isoformat() }}"><time>{{ day.fecha.strftime('%d/%m/%Y') }}</time><div><strong>{{ "{:,.1f}".format(day.litros) }} L</strong><small>{% if day.es_total %}Total de la finca{% if day.vacas %} · {{ day.vacas }} {{ "vaca suma" if day.vacas == 1 else "vacas suman" }} {{ "{:,.1f}".format(day.suma_vacas) }} L{% endif %}{% else %}Suma de {{ day.vacas }} {{ "vaca" if day.vacas == 1 else "vacas" }}{% endif %}</small></div><b>Editar</b></a>
+            {% endmacro %}
+            {% for day in days[:10] %}{{ day_line(day) }}{% endfor %}
+            {% if days|length > 10 %}<details class="ganaderia-access-form"><summary>Ver los otros {{ days|length - 10 }} días</summary>{% for day in days[10:] %}{{ day_line(day) }}{% endfor %}</details>{% endif %}
+          </div>
+        </section>
+        {% endif %}
+      </main>
+    </div>
+  </div>
+  <script src="/static/js/ganaderia_milk_chart.js?v=20261222"></script>
+{% endblock %}

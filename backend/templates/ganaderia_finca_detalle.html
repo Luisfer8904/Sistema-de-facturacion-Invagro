@@ -33,6 +33,10 @@
           <article><span>Agenda de 30 días</span><strong>{{ pending_count }}</strong></article>
           <article class="{% if overdue_count %}ganaderia-kpi-alert{% endif %}"><span>Vencidas</span><strong>{{ overdue_count }}</strong></article>
         </section>
+        <a class="ganaderia-brands-card" href="/ganaderia/fincas/{{ finca.id }}/leche">
+          <div><span>Leche, últimos 7 días</span><strong>{% if milk_days %}{{ "{:,.1f}".format(milk_days|sum(attribute="litros") / milk_days|length) }} L por día en promedio{% else %}Sin leche anotada{% endif %}</strong></div>
+          <strong>{{ "Ver gráficas" if milk_days else "Anotar y ver gráficas" }} →</strong>
+        </a>
         <section class="ganaderia-farm-summary-grid">
           <div class="ganaderia-user-list"><div class="ganaderia-panel-heading"><div><span>REPRODUCCIÓN</span><h2>Próximos partos</h2></div><strong>{{ upcoming_births|length }}</strong></div>{% for item in upcoming_births[:5] %}<a class="ganaderia-summary-line" href="/ganaderia/fincas/{{ finca.id }}/partos"><time>{{ item.proxima_fecha.strftime('%d/%m/%Y') }}</time><div><strong>{{ animal_names.get(item.animal_id, "Animal sin asignar") }}</strong><small>{{ item.titulo }}</small></div><b>→</b></a>{% else %}<div class="ganaderia-empty-inline">No hay partos programados.</div>{% endfor %}</div>
           <div class="ganaderia-user-list"><div class="ganaderia-panel-heading"><div><span>BITÁCORA</span><h2>Actividad reciente</h2></div><strong>{{ recent_activities|length }}</strong></div>{% for item in recent_activities %}<a class="ganaderia-summary-line" href="/ganaderia/fincas/{{ finca.id }}/actividades"><time>{{ item.fecha.strftime('%d/%m') }}</time><div><strong>{{ item.titulo }}</strong><small>{{ activity_label(item.tipo) }} · {{ item.lote_count ~ " animales" if item.lote_count else animal_names.get(item.animal_id, "Toda la finca") }}</small></div><b>→</b></a>{% else %}<div class="ganaderia-empty-inline">No hay actividades registradas.</div>{% endfor %}</div>

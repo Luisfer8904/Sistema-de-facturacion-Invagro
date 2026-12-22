@@ -45,6 +45,26 @@
           </div>
           {% endif %}
         </section>
+        {% if milk_records or animal.tipo_animal == "vaca_produccion" %}
+        <section class="ganaderia-user-list ganaderia-weight-history" id="leche">
+          <div class="ganaderia-panel-heading"><div><span>PRODUCCIÓN</span><h2>Leche</h2></div><a class="ganaderia-secondary ganaderia-link-button" href="/ganaderia/fincas/{{ finca.id }}/leche/registrar">Anotar leche</a></div>
+          {% if milk_points|length >= 2 %}
+            <figure class="ganaderia-weight-chart" data-weight-chart data-unit="L" data-points="{{ milk_points|tojson|forceescape }}" data-label="Gráfica de leche de {{ animal.nombre or animal.codigo }}, {{ milk_points|length }} días anotados">
+              <figcaption>Litros por día, {{ "últimos 90 días anotados" if milk_points|length == 90 else milk_points|length ~ " días anotados" }}. Promedio: {{ "%.1f"|format(milk_points|sum(attribute="valor") / milk_points|length) }} L.</figcaption>
+              <div class="ganaderia-weight-plot"><div data-plot></div><div class="ganaderia-weight-tooltip" data-tooltip role="status" hidden></div></div>
+            </figure>
+          {% elif not milk_points %}<div class="ganaderia-empty-inline">Todavía no hay leche anotada para esta vaca.</div>
+          {% else %}<div class="ganaderia-empty-inline">Con un día más verás aquí la gráfica.</div>{% endif %}
+          {% if milk_records %}
+          <div class="ganaderia-milk-table">
+            <div class="ganaderia-milk-row head"><span>Fecha</span><span>Mañana</span><span>Tarde</span><span>Total</span></div>
+            {% for item in milk_records[:10] %}
+              <div class="ganaderia-milk-row"><span>{{ item.fecha.strftime('%d/%m/%Y') }}</span><span>{{ "%.1f"|format(item.manana) if item.manana is not none else "—" }}</span><span>{{ "%.1f"|format(item.tarde) if item.tarde is not none else "—" }}</span><strong>{{ "%.1f"|format(milk_total(item)) }} L</strong></div>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </section>
+        {% endif %}
         {% if current.rol in ["superadmin", "veterinario", "finca"] %}
           <section class="ganaderia-animal-actions" id="acciones">
             <div><span>ACCIONES RÁPIDAS</span><h2>Registrar actividad</h2></div>
@@ -145,5 +165,5 @@
       {% if edit_error %}document.getElementById("editAnimalDialog").showModal();{% endif %}
     </script>
   {% endif %}
-  <script src="/static/js/ganaderia_weight_chart.js?v=20261220"></script>
+  <script src="/static/js/ganaderia_weight_chart.js?v=20261222-leche"></script>
 {% endblock %}

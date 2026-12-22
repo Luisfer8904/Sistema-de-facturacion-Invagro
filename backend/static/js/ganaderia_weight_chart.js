@@ -1,11 +1,10 @@
-/* Ganadería: gráfica de pesos de un animal y envío único de formularios. */
+/* Ganadería: gráfica de línea por fecha de un animal (pesos en libras o leche en litros). */
 (function () {
   const NS = "http://www.w3.org/2000/svg";
   const DAY = 86400000;
   const toTime = (iso) => { const p = iso.split("-").map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); };
   const two = (n) => String(n).padStart(2, "0");
   const formatDate = (t) => { const d = new Date(t); return two(d.getUTCDate()) + "/" + two(d.getUTCMonth() + 1) + "/" + d.getUTCFullYear(); };
-  const formatWeight = (v) => v.toLocaleString("es-HN", { maximumFractionDigits: 1 }) + " lb";
 
   function make(name, attrs, parent, text) {
     const node = document.createElementNS(NS, name);
@@ -22,7 +21,8 @@
   }
 
   function setup(root) {
-    const points = JSON.parse(root.dataset.points).map((p) => ({ t: toTime(p.fecha), v: p.peso, label: p.etiqueta }));
+    const formatValue = (v) => v.toLocaleString("es-HN", { maximumFractionDigits: 1 }) + " " + (root.dataset.unit || "lb");
+    const points = JSON.parse(root.dataset.points).map((p) => ({ t: toTime(p.fecha), v: p.valor === undefined ? p.peso : p.valor, label: p.etiqueta }));
     const plot = root.querySelector("[data-plot]");
     const tooltip = root.querySelector("[data-tooltip]");
     let active = null;
@@ -56,9 +56,11 @@
 
       const crosshair = make("line", { y1: box.top, y2: height - box.bottom, class: "crosshair", visibility: "hidden" }, svg);
       make("polyline", { points: points.map((p) => x(p.t) + "," + y(p.v)).join(" "), class: "line" }, svg);
-      const dots = points.map((p) => make("circle", { cx: x(p.t), cy: y(p.v), r: points.length > 30 ? 3 : 5, class: "dot" }, svg));
+      // Con los puntos muy juntos se deja solo la línea; el punto aparece al tocarla.
+      const crowded = (width - box.left - box.right) / points.length < 16;
+      const dots = points.map((p) => make("circle", { cx: x(p.t), cy: y(p.v), r: crowded ? 4 : 5, class: crowded ? "dot crowded" : "dot" }, svg));
       const last = points[points.length - 1];
-      make("text", { x: width - box.right, y: y(last.v) - 12, "text-anchor": "end", class: "value" }, svg, formatWeight(last.v));
+      if (!crowded) make("text", { x: width - box.right, y: y(last.v) - 12, "text-anchor": "end", class: "value" }, svg, formatValue(last.v));
 
       function show(index) {
         active = index;
@@ -68,7 +70,7 @@
         crosshair.setAttribute("x2", px);
         crosshair.setAttribute("visibility", "visible");
         const strong = document.createElement("strong");
-        strong.textContent = formatWeight(p.v);
+        strong.textContent = formatValue(p.v);
         const small = document.createElement("span");
         small.textContent = formatDate(p.t) + " · " + p.label;
         tooltip.replaceChildren(strong, small);

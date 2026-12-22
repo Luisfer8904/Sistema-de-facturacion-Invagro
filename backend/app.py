@@ -83,6 +83,8 @@ from models import (
     GanaderiaAnimalFicha,
     GanaderiaAnimalFierro,
     GanaderiaFierro,
+    GanaderiaLecheAnimal,
+    GanaderiaLecheFinca,
     GanaderiaPalpacionDetalle,
     GanaderiaPalpacionLote,
     GanaderiaPotrero,
@@ -3585,6 +3587,7 @@ def create_app():
             "ganaderia_finca_detalle.html",
             current=current,
             finca=finca,
+            milk_days=ganaderia_milk_days(finca.id, today - timedelta(days=6), today),
             brands=ganaderia_farm_brands(finca.id),
             veterinarians=veterinarians,
             farm_users=farm_users,
@@ -4215,6 +4218,12 @@ def create_app():
             if span > 0:
                 overall_gdp = round((weight_points[-1][1] - weight_points[0][1]) / span, 2)
         today = ganaderia_today()
+        milk_records = (
+            GanaderiaLecheAnimal.query.filter_by(finca_id=finca.id, animal_id=animal.id)
+            .order_by(GanaderiaLecheAnimal.fecha.desc())
+            .limit(90)
+            .all()
+        )
         sire_services = []
         service_names = {}
         parent_filter = {"padre_codigo" if animal.sexo == "macho" else "madre_codigo": animal.codigo}
@@ -4248,6 +4257,12 @@ def create_app():
                 }
         return render_template(
             "ganaderia_animal_detalle.html",
+            milk_records=milk_records,
+            milk_total=ganaderia_milk_total,
+            milk_points=[
+                {"fecha": item.fecha.isoformat(), "valor": ganaderia_milk_total(item), "etiqueta": "Leche del día"}
+                for item in reversed(milk_records)
+            ],
             brands=ganaderia_farm_brands(finca.id),
             sires=ganaderia_farm_sires(finca.id),
             sire_services=sire_services,
@@ -5250,6 +5265,238 @@ def create_app():
         if request.form.get("volver") == "animal" and animal:
             return redirect(url_for("ganaderia_animal_detalle", finca_id=finca.id, animal_id=animal.id, activity_deleted="1"))
         return redirect(url_for("ganaderia_actividades", finca_id=finca.id, deleted="1"))
+
+    GANADERIA_MILK_PERIODS = {"7": "7 días", "30": "30 días", "90": "90 días", "365": "12 meses"}
+    GANADERIA_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+    def ganaderia_milk_total(record):
+        return float((record.manana or 0) + (record.tarde or 0))
+
+    def ganaderia_milk_days(finca_id, start, end):
+        """Produccion por dia, de la fecha mas antigua a la mas reciente.
+
+        Si ese dia se anoto el total de la finca se usa ese total; si no, la suma
+        de las vacas. Asi la misma leche nunca se cuenta dos veces.
+        """
+        days = {}
+        for record in GanaderiaLecheAnimal.query.filter(
+            GanaderiaLecheAnimal.finca_id == finca_id,
+            GanaderiaLecheAnimal.fecha.between(start, end),
+        ).all():
+            day = days.setdefault(record.fecha, {"fecha": record.fecha, "litros": 0.0, "vacas": 0, "suma_vacas": 0.0, "es_total": False})
+            day["vacas"] += 1
+            day["suma_vacas"] += ganaderia_milk_total(record)
+            day["litros"] = day["suma_vacas"]
+        for record in GanaderiaLecheFinca.query.filter(
+            GanaderiaLecheFinca.finca_id == finca_id,
+            GanaderiaLecheFinca.fecha.between(start, end),
+        ).all():
+            day = days.setdefault(record.fecha, {"fecha": record.fecha, "vacas": 0, "suma_vacas": 0.0})
+            day["litros"] = ganaderia_milk_total(record)
+            day["es_total"] = True
+        return [days[key] for key in sorted(days)]
+
+    def ganaderia_parse_milk(raw_value, limit):
+        """Devuelve (litros, error). Acepta coma decimal; vacio es sin registro."""
+        raw_value = (raw_value or "").strip().replace(",", ".")
+        if not raw_value:
+            return None, None
+        try:
+            liters = Decimal(raw_value)
+        except Exception:
+            return None, "Escribe los litros solo con números."
+        if not liters.is_finite() or liters < 0:
+            return None, "Escribe los litros solo con números."
+        if liters > limit:
+            return None, f"Revisa los litros: el máximo por ordeño es {limit:,}."
+        return liters.quantize(Decimal("0.01")), None
+
+    @app.get("/ganaderia/fincas/<int:finca_id>/leche")
+    @ganaderia_login_required
+    def ganaderia_leche(finca_id):
+        finca = ganaderia_get_accessible_farm_or_404(finca_id)
+        today = ganaderia_today()
+        period = request.args.get("periodo", "30")
+        if period not in GANADERIA_MILK_PERIODS:
+            period = "30"
+        if period == "365":
+            start = (
+                today.replace(year=today.year - 1, month=today.month + 1, day=1)
+                if today.month < 12
+                else today.replace(month=1, day=1)
+            )
+        else:
+            start = today - timedelta(days=int(period) - 1)
+        days = ganaderia_milk_days(finca.id, start, today)
+        points = []
+        if period == "365":
+            months = {}
+            for day in days:
+                month = months.setdefault((day["fecha"].year, day["fecha"].month), [0.0, 0])
+                month[0] += day["litros"]
+                month[1] += 1
+            year, number = start.year, start.month
+            for _ in range(12):
+                total, count = months.get((year, number), (None, 0))
+                name = GANADERIA_MONTHS[number - 1]
+                points.append({
+                    "eje": name,
+                    "titulo": f"{name} {year}",
+                    "litros": round(total, 1) if count else None,
+                    "detalle": f"{total / count:,.1f} L por día · {count} {'día anotado' if count == 1 else 'días anotados'}" if count else "",
+                })
+                year, number = (year + 1, 1) if number == 12 else (year, number + 1)
+        else:
+            by_date = {day["fecha"]: day for day in days}
+            for offset in range(int(period)):
+                current_day = start + timedelta(days=offset)
+                day = by_date.get(current_day)
+                detail = ""
+                if day:
+                    detail = "Total de la finca" if day["es_total"] else f"Suma de {day['vacas']} {'vaca' if day['vacas'] == 1 else 'vacas'}"
+                points.append({
+                    "eje": current_day.strftime("%d/%m"),
+                    "titulo": current_day.strftime("%d/%m/%Y"),
+                    "litros": round(day["litros"], 1) if day else None,
+                    "detalle": detail,
+                })
+        liters = func.coalesce(GanaderiaLecheAnimal.manana, 0) + func.coalesce(GanaderiaLecheAnimal.tarde, 0)
+        cow_totals = {
+            animal_id: (float(total), count)
+            for animal_id, total, count in (
+                db.session.query(
+                    GanaderiaLecheAnimal.animal_id, func.sum(liters), func.count(GanaderiaLecheAnimal.id)
+                )
+                .filter(
+                    GanaderiaLecheAnimal.finca_id == finca.id,
+                    GanaderiaLecheAnimal.fecha.between(start, today),
+                )
+                .group_by(GanaderiaLecheAnimal.animal_id)
+                .all()
+            )
+        }
+        cows = []
+        if cow_totals:
+            for animal in GanaderiaAnimal.query.filter(GanaderiaAnimal.id.in_(cow_totals)).all():
+                cow_total, count = cow_totals[animal.id]
+                cows.append({"animal": animal, "total": cow_total, "dias": count, "promedio": cow_total / count})
+        cows.sort(key=lambda item: (-item["promedio"], item["animal"].codigo))
+        total = sum(day["litros"] for day in days)
+        cow_days = sum(item["dias"] for item in cows)
+        return render_template(
+            "ganaderia_leche.html",
+            current=ganaderia_current_user(),
+            finca=finca,
+            period=period,
+            periods=GANADERIA_MILK_PERIODS,
+            points=points,
+            days=list(reversed(days)),
+            cows=cows,
+            total=total,
+            daily_average=total / len(days) if days else None,
+            best_day=max(days, key=lambda item: item["litros"]) if days else None,
+            cow_average=sum(item["total"] for item in cows) / cow_days if cow_days else None,
+            has_records=bool(days)
+            or GanaderiaLecheFinca.query.filter_by(finca_id=finca.id).first() is not None
+            or GanaderiaLecheAnimal.query.filter_by(finca_id=finca.id).first() is not None,
+            saved=request.args.get("guardada") == "1",
+            today=today,
+        )
+
+    @app.route("/ganaderia/fincas/<int:finca_id>/leche/registrar", methods=["GET", "POST"])
+    @ganaderia_login_required
+    def ganaderia_registrar_leche(finca_id):
+        current = ganaderia_current_user()
+        finca = ganaderia_get_accessible_farm_or_404(finca_id)
+        today = ganaderia_today()
+        raw_date = request.values.get("fecha")
+        selected = parse_optional_date(raw_date) if raw_date else today
+        error = None
+        if not selected or selected > today:
+            error = "Elige una fecha válida, de hoy o de un día anterior."
+            if request.method == "GET":
+                selected = today
+        shown_date = selected or today
+        farm_record = GanaderiaLecheFinca.query.filter_by(finca_id=finca.id, fecha=shown_date).first()
+        cow_records = {
+            record.animal_id: record
+            for record in GanaderiaLecheAnimal.query.filter_by(finca_id=finca.id, fecha=shown_date).all()
+        }
+        # Vacas en produccion, mas cualquiera que ya tenga leche anotada ese dia.
+        cows = [
+            animal
+            for animal in GanaderiaAnimal.query.filter_by(finca_id=finca.id, sexo="hembra")
+            .order_by(GanaderiaAnimal.codigo.asc())
+            .all()
+            if animal.id in cow_records
+            or (animal.estado == "activo" and animal.tipo_animal == "vaca_produccion")
+        ]
+        rows = [("finca", None, farm_record)] + [
+            (f"vaca_{animal.id}", animal, cow_records.get(animal.id)) for animal in cows
+        ]
+        values = {}
+        for key, _, record in rows:
+            for turn in ("manana", "tarde"):
+                value = getattr(record, turn) if record else None
+                values[f"{key}_{turn}"] = f"{value.normalize():f}" if value is not None else ""
+        # Lo que habia al abrir la pagina: solo se guarda lo que la persona cambio,
+        # para no borrar lo que otro usuario anoto mientras tanto.
+        originals = dict(values)
+        if request.method == "POST":
+            now = datetime.utcnow()
+            parsed = {}
+            for name in values:
+                if name not in request.form:
+                    continue
+                values[name] = request.form[name].strip()
+                originals[name] = request.form.get(f"antes_{name}", "").strip()
+                if values[name] == originals[name]:
+                    continue
+                limit = 100000 if name.startswith("finca_") else 100
+                liters, field_error = ganaderia_parse_milk(values[name], limit)
+                parsed[name] = liters
+                error = error or field_error
+            if not error:
+                try:
+                    for key, animal, record in rows:
+                        changes = {
+                            turn: parsed[f"{key}_{turn}"]
+                            for turn in ("manana", "tarde")
+                            if f"{key}_{turn}" in parsed
+                        }
+                        if not changes:
+                            continue
+                        if not record:
+                            record = (
+                                GanaderiaLecheAnimal(finca_id=finca.id, animal_id=animal.id, fecha=selected)
+                                if animal
+                                else GanaderiaLecheFinca(finca_id=finca.id, fecha=selected)
+                            )
+                        for turn, liters in changes.items():
+                            setattr(record, turn, liters)
+                        if record.manana is None and record.tarde is None:
+                            if record.id:
+                                db.session.delete(record)
+                            continue
+                        record.registrada_por_user_id = current.id
+                        record.fecha_registro = now
+                        db.session.add(record)
+                    db.session.commit()
+                    return redirect(url_for("ganaderia_leche", finca_id=finca.id, guardada="1"))
+                except SQLAlchemyError:
+                    db.session.rollback()
+                    error = "No se pudo guardar la leche. Intenta de nuevo."
+        return render_template(
+            "ganaderia_leche_registrar.html",
+            current=current,
+            finca=finca,
+            cows=cows,
+            values=values,
+            originals=originals,
+            selected=shown_date,
+            today=today,
+            error=error,
+        )
 
     @app.get("/ganaderia/fincas/<int:finca_id>/padrones")
     @ganaderia_login_required

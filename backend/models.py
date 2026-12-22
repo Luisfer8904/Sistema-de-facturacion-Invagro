@@ -321,6 +321,63 @@ class GanaderiaActividad(db.Model):
     fecha_registro = db.Column(db.DateTime)
 
 
+class GanaderiaLecheFinca(db.Model):
+    """Total de leche de la finca en un dia. Un registro por finca y fecha."""
+
+    __tablename__ = "inva_ganaderia_leche_finca"
+    __table_args__ = (
+        db.UniqueConstraint("finca_id", "fecha", name="uq_gan_leche_finca_fecha"),
+        {"extend_existing": True},
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    finca_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_fincas.id"),
+        nullable=False,
+        index=True,
+    )
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    # Litros de cada ordeno. Vacio significa que no se anoto.
+    manana = db.Column(db.Numeric(10, 2))
+    tarde = db.Column(db.Numeric(10, 2))
+    registrada_por_user_id = db.Column(
+        db.Integer, db.ForeignKey("inva_ganaderia_usuarios.id"), nullable=False
+    )
+    fecha_registro = db.Column(db.DateTime)
+
+
+class GanaderiaLecheAnimal(db.Model):
+    """Leche de una vaca en un dia. Un registro por vaca y fecha."""
+
+    __tablename__ = "inva_ganaderia_leche_animal"
+    __table_args__ = (
+        db.UniqueConstraint("animal_id", "fecha", name="uq_gan_leche_animal_fecha"),
+        {"extend_existing": True},
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    finca_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_fincas.id"),
+        nullable=False,
+        index=True,
+    )
+    animal_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_animales.id"),
+        nullable=False,
+        index=True,
+    )
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    manana = db.Column(db.Numeric(10, 2))
+    tarde = db.Column(db.Numeric(10, 2))
+    registrada_por_user_id = db.Column(
+        db.Integer, db.ForeignKey("inva_ganaderia_usuarios.id"), nullable=False
+    )
+    fecha_registro = db.Column(db.DateTime)
+
+
 class GanaderiaPalpacionLote(db.Model):
     __tablename__ = "inva_ganaderia_palpaciones_lote"
     __table_args__ = {"extend_existing": True}
