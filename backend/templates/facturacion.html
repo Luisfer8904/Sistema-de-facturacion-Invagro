@@ -301,7 +301,10 @@
         <button class="modal-close" type="button" data-charge-close aria-label="Cerrar">×</button>
       </div>
       <div class="charge-modal-body" id="charge-modal-form">
-        <div class="charge-modal-items" id="charge-modal-items"></div>
+        <div class="charge-modal-lines">
+          <div class="charge-modal-items" id="charge-modal-items"></div>
+          <button class="charge-modal-add" type="button" id="charge-modal-add">+ Agregar algo que no está en productos</button>
+        </div>
         <div class="charge-modal-total">
           <span>Total a cobrar</span>
           <strong id="charge-modal-total">L 0.00</strong>
@@ -1224,6 +1227,7 @@
     const chargeModal = document.getElementById("charge-modal");
     const chargeModalClient = document.getElementById("charge-modal-client");
     const chargeModalItems = document.getElementById("charge-modal-items");
+    const chargeModalAdd = document.getElementById("charge-modal-add");
     const chargeModalTotal = document.getElementById("charge-modal-total");
     const chargeModalDue = document.getElementById("charge-modal-due");
     const chargeModalNote = document.getElementById("charge-modal-note");
@@ -1238,10 +1242,119 @@
     let pendingCharge = null;
     let chargeSaving = false;
 
-    const escapeChargeText = (value) =>
-      String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    // Lineas libres (cosas fuera del catalogo). Se conservan si se cierra el panel sin guardar.
+    let chargeExtras = [];
+
+    const chargeExtraTotal = (extra) =>
+      Math.round(Number(extra.cantidad || 0) * Number(extra.precio || 0) * 100) / 100;
+
+    const updateChargeTotal = () => {
+      const products = Number(totalEl.textContent.replace(/[^0-9.]/g, "") || 0);
+      const extras = chargeExtras.reduce((sum, extra) => sum + chargeExtraTotal(extra), 0);
+      chargeModalTotal.textContent = formatCurrency(products + extras);
+    };
+
+    const chargeInput = (label, value, attrs, onInput) => {
+      const input = document.createElement("input");
+      Object.entries(attrs).forEach(([key, val]) => input.setAttribute(key, val));
+      input.setAttribute("aria-label", label);
+      input.value = value;
+      input.addEventListener("input", () => onInput(input.value));
+      return input;
+    };
+
+    const chargeText = (tag, text) => {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      return el;
+    };
+
+    const renderChargeItems = () => {
+      chargeModalItems.innerHTML = "";
+      invoiceTable.querySelectorAll(".invoice-row").forEach((row) => {
+        const name = row.querySelector(".invoice-product-name")?.textContent || "";
+        const line = document.createElement("div");
+        line.className = "charge-line";
+        const meta = document.createElement("div");
+        meta.className = "charge-line-meta";
+        meta.append(
+          chargeText("span", `Cantidad: ${row.querySelector(".qty-input").value || 0}`),
+          chargeText("strong", row.querySelector(".line-total-amount")?.textContent || "")
+        );
+        line.append(
+          chargeInput("Descripción", row.dataset.chargeDescription || name, { type: "text", maxlength: "255", placeholder: name }, (value) => {
+            row.dataset.chargeDescription = value.trim();
+          }),
+          meta
+        );
+        chargeModalItems.appendChild(line);
+      });
+      chargeExtras.forEach((extra) => {
+        const line = document.createElement("div");
+        line.className = "charge-line charge-line-free";
+        const lineTotal = chargeText("strong", formatCurrency(chargeExtraTotal(extra)));
+        const refresh = () => {
+          lineTotal.textContent = formatCurrency(chargeExtraTotal(extra));
+          updateChargeTotal();
+        };
+        const remove = chargeText("button", "×");
+        remove.type = "button";
+        remove.className = "charge-line-remove";
+        remove.setAttribute("aria-label", "Quitar línea");
+        remove.addEventListener("click", () => {
+          chargeExtras = chargeExtras.filter((item) => item !== extra);
+          renderChargeItems();
+        });
+        const meta = document.createElement("div");
+        meta.className = "charge-line-meta";
+        meta.append(
+          chargeInput("Cantidad", extra.cantidad, { type: "number", min: "0.01", step: "any", inputmode: "decimal", placeholder: "Cant." }, (value) => {
+            extra.cantidad = value;
+            refresh();
+          }),
+          chargeInput("Precio", extra.precio, { type: "number", min: "0.01", step: "0.01", inputmode: "decimal", placeholder: "Precio L" }, (value) => {
+            extra.precio = value;
+            refresh();
+          }),
+          lineTotal,
+          remove
+        );
+        line.append(
+          chargeInput("Descripción", extra.descripcion, { type: "text", maxlength: "255", placeholder: "¿Qué vendiste?" }, (value) => {
+            extra.descripcion = value;
+          }),
+          meta
+        );
+        chargeModalItems.appendChild(line);
+      });
+      chargeModalItems.hidden = !chargeModalItems.children.length;
+      updateChargeTotal();
+    };
+
+    const addChargeExtra = () => {
+      chargeExtras.push({ descripcion: "", cantidad: "1", precio: "" });
+      renderChargeItems();
+      chargeModalItems.lastElementChild.querySelector("input").focus();
+    };
+
+    const buildChargeItems = () => [
+      ...Array.from(invoiceTable.querySelectorAll(".invoice-row")).map((row) => ({
+        producto_id: Number(row.dataset.id),
+        cantidad: Number(row.querySelector(".qty-input").value || 0),
+        descuento: Number(row.querySelector(".discount-input").value || 0),
+        descripcion: row.dataset.chargeDescription || "",
+      })),
+      ...chargeExtras
+        .filter((extra) => extra.descripcion.trim() || extra.precio)
+        .map((extra) => ({
+          descripcion: extra.descripcion.trim(),
+          cantidad: extra.cantidad,
+          precio_unitario: extra.precio,
+        })),
+    ];
 
     const resetSaleAfterCharge = () => {
+      chargeExtras = [];
       clearInvoiceRows();
       if (clientSelect) {
         clientSelect.value = "";
@@ -1273,10 +1386,6 @@
 
     const openChargeModal = () => {
       const rows = invoiceTable.querySelectorAll(".invoice-row");
-      if (!rows.length) {
-        alert("Agrega productos antes de guardar el cobro personal.");
-        return;
-      }
       resolveTypedClientSelection();
       const selectedOption = clientSelect ? clientSelect.options[clientSelect.selectedIndex] : null;
       const clienteId = selectedOption && selectedOption.value ? Number(selectedOption.value) : null;
@@ -1291,23 +1400,10 @@
         cliente_id: clienteId,
         cliente_nombre: clienteNombre,
         rtn: clientRtnInput ? clientRtnInput.value.trim() : "",
-        items: Array.from(rows).map((row) => ({
-          producto_id: Number(row.dataset.id),
-          cantidad: Number(row.querySelector(".qty-input").value || 0),
-          descuento: Number(row.querySelector(".discount-input").value || 0),
-        })),
       };
 
       chargeModalClient.textContent = `Cliente: ${displayName}`;
-      chargeModalItems.innerHTML = Array.from(rows)
-        .map((row) => {
-          const name = row.querySelector(".invoice-product-name")?.textContent || "";
-          const qty = row.querySelector(".qty-input").value || 0;
-          const lineTotal = row.querySelector(".line-total-amount")?.textContent || "";
-          return `<div><span><b>${escapeChargeText(qty)}×</b> ${escapeChargeText(name)}</span><strong>${escapeChargeText(lineTotal)}</strong></div>`;
-        })
-        .join("");
-      chargeModalTotal.textContent = totalEl.textContent;
+      renderChargeItems();
       chargeModalDue.value = "";
       chargeModalNote.value = "";
       showChargeError("");
@@ -1321,11 +1417,20 @@
       chargeModalView.hidden = true;
       chargeModal.classList.add("open");
       chargeModal.setAttribute("aria-hidden", "false");
-      chargeModalConfirm.focus();
+      if (rows.length || chargeExtras.length) {
+        chargeModalConfirm.focus();
+      } else {
+        addChargeExtra();
+      }
     };
 
     const saveCharge = async () => {
       if (!pendingCharge || chargeSaving) return;
+      const items = buildChargeItems();
+      if (!items.length) {
+        showChargeError("Escribe lo que vendiste y su precio.");
+        return;
+      }
       chargeSaving = true;
       chargeModalConfirm.disabled = true;
       chargeModalConfirm.textContent = "Guardando...";
@@ -1336,6 +1441,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...pendingCharge,
+            items,
             fecha_vencimiento: chargeModalDue.value || "",
             observaciones: chargeModalNote.value.trim(),
           }),
@@ -1374,6 +1480,7 @@
     if (savePersonalChargeButton && chargeModal) {
       savePersonalChargeButton.addEventListener("click", openChargeModal);
       chargeModalConfirm.addEventListener("click", saveCharge);
+      chargeModalAdd.addEventListener("click", addChargeExtra);
       chargeModal.querySelectorAll("[data-charge-close]").forEach((btn) => btn.addEventListener("click", closeChargeModal));
       chargeModal.addEventListener("click", (event) => {
         if (event.target === chargeModal) closeChargeModal();

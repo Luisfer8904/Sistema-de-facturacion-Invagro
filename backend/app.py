@@ -2108,7 +2108,7 @@ def create_app():
             for detail in detail_rows:
                 detalle_data.append(
                     [
-                        detail.descripcion,
+                        Paragraph(escape(detail.descripcion or "-"), styles["Normal"]),
                         f"{float(detail.cantidad or 0):,.2f}",
                         f"L {float(detail.precio_unitario or 0):,.2f}",
                         f"L {float(detail.subtotal or 0):,.2f}",
@@ -7653,11 +7653,26 @@ def create_app():
         if not cliente_id and not cliente_nombre:
             return jsonify({"error": "Selecciona o escribe un cliente para crear el cobro personal."}), 400
         if not items:
-            return jsonify({"error": "No hay productos en el cobro personal."}), 400
+            return jsonify({"error": "Agrega un producto o escribe lo que vendiste."}), 400
 
         producto_ids = []
         parsed_items = []
         for item in items:
+            descripcion = " ".join(str(item.get("descripcion") or "").split())[:255]
+            if not item.get("producto_id"):
+                # Linea libre: algo que no esta en el catalogo de productos
+                if not descripcion:
+                    return jsonify({"error": "Escribe la descripcion de lo que vendiste."}), 400
+                try:
+                    cantidad = Decimal(str(item.get("cantidad"))).quantize(Decimal("0.01"))
+                    precio = Decimal(str(item.get("precio_unitario"))).quantize(Decimal("0.01"))
+                    linea_valida = cantidad > 0 and precio > 0
+                except ArithmeticError:
+                    linea_valida = False
+                if not linea_valida or cantidad * precio >= Decimal("100000000"):
+                    return jsonify({"error": f"Revisa la cantidad y el precio de: {descripcion}"}), 400
+                parsed_items.append((None, cantidad, precio, descripcion))
+                continue
             try:
                 producto_id = int(item.get("producto_id"))
                 cantidad = Decimal(str(item.get("cantidad")))
@@ -7669,7 +7684,7 @@ def create_app():
             if descuento < 0:
                 return jsonify({"error": "Descuento invalido."}), 400
             producto_ids.append(producto_id)
-            parsed_items.append((producto_id, cantidad, descuento))
+            parsed_items.append((producto_id, cantidad, descuento, descripcion))
 
         productos = Producto.query.filter(Producto.id.in_(producto_ids)).all()
         productos_map = {producto.id: producto for producto in productos}
@@ -7679,10 +7694,22 @@ def create_app():
         subtotal = Decimal("0")
         isv = Decimal("0")
         detalle_items = []
-        for producto_id, cantidad, descuento in parsed_items:
+        for producto_id, cantidad, valor, descripcion in parsed_items:
+            if producto_id is None:
+                linea_libre = (cantidad * valor).quantize(Decimal("0.01"))
+                subtotal += linea_libre
+                detalle_items.append(
+                    {
+                        "descripcion": descripcion,
+                        "cantidad": cantidad,
+                        "precio_unitario": valor,
+                        "subtotal": linea_libre,
+                    }
+                )
+                continue
             producto = productos_map[producto_id]
             precio = Decimal(str(producto.precio))
-            descuento_unit = min(descuento, precio)
+            descuento_unit = min(valor, precio)
             precio_neto = max(Decimal("0"), precio - descuento_unit)
             linea_neta = precio_neto * cantidad
             subtotal += linea_neta
@@ -7690,7 +7717,7 @@ def create_app():
                 isv += linea_neta * Decimal("0.15")
             detalle_items.append(
                 {
-                    "descripcion": producto.nombre,
+                    "descripcion": descripcion or producto.nombre,
                     "cantidad": cantidad,
                     "precio_unitario": precio_neto,
                     "subtotal": linea_neta,
