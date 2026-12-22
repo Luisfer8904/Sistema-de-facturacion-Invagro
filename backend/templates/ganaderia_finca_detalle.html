@@ -16,8 +16,6 @@
         {% if created %}<div class="ganaderia-success">Finca registrada correctamente.</div>{% endif %}
         {% if user_created %}<div class="ganaderia-success">Acceso de finca creado correctamente.</div>{% endif %}
         {% if edited %}<div class="ganaderia-success">Datos de la finca actualizados.</div>{% endif %}
-        {% if brand_saved %}<div class="ganaderia-success">Fierro guardado.</div>{% endif %}
-        {% if brand_removed %}<div class="ganaderia-success">Fierro quitado de la finca.</div>{% endif %}
         {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
         <section class="ganaderia-farm-header">
           <div><span class="ganaderia-eyebrow">EXPEDIENTE DE FINCA</span><h2>{{ finca.nombre }}</h2><p>{{ finca.direccion or finca.ubicacion or "Dirección pendiente" }}</p></div>
@@ -44,26 +42,11 @@
           <div><span>Teléfono</span><strong>{{ finca.telefono or "Pendiente" }}</strong></div>
           <div><span>Ubicación</span><strong>{{ finca.ubicacion or "Pendiente" }}</strong></div>
         </section>
+        <a class="ganaderia-brands-card" href="/ganaderia/fincas/{{ finca.id }}/fierros">
+          <div><span>Fierros de la finca</span><div class="ganaderia-brands-line">{% for brand in brands %}<b class="ganaderia-brand-mark">{{ brand.letras }}</b>{% else %}<strong>Todavía no hay fierros registrados</strong>{% endfor %}</div></div>
+          <strong>{{ "Ver y agregar" if brands else "Agregar fierro" }} →</strong>
+        </a>
         <section class="ganaderia-farm-management">
-          <div class="ganaderia-user-list ganaderia-brands" id="fierros">
-            <div class="ganaderia-panel-heading"><div><span>MARCAS</span><h2>Fierros de la finca</h2></div><strong>{{ brands|length }}</strong></div>
-            {% for brand in brands %}
-              {% set total = brand_counts.get(brand.id, 0) %}
-              <div class="ganaderia-person-line"><span class="ganaderia-brand-mark">{{ brand.letras }}</span><div><strong>{{ brand.dueno or "Sin dueño indicado" }}</strong><small>{% if total %}<a href="/ganaderia/fincas/{{ finca.id }}/animales?estado=todos&amp;fierro={{ brand.id }}">{{ total }} {{ "animal" if total == 1 else "animales" }}</a>{% else %}Ningún animal lo lleva todavía{% endif %}</small></div>
-                <div class="ganaderia-person-action ganaderia-brand-actions">
-                  <button class="ganaderia-text-button neutral" type="button" data-id="{{ brand.id }}" data-letters="{{ brand.letras }}" data-owner="{{ brand.dueno or '' }}" onclick="editBrand(this)">Editar</button>
-                  {% if not total %}<form method="post" action="/ganaderia/fincas/{{ finca.id }}/fierros/{{ brand.id }}/quitar" onsubmit="return confirm('¿Quitar este fierro de la finca?');"><button class="ganaderia-text-button" type="submit">Quitar</button></form>{% endif %}
-                </div>
-              </div>
-            {% else %}<div class="ganaderia-empty-inline">Registra cada fierro con sus letras y de quién es: el dueño, la esposa, un hijo.</div>{% endfor %}
-            <details class="ganaderia-access-form" {% if not brands %}open{% endif %}><summary>Agregar fierro</summary>
-              <form method="post" action="/ganaderia/fincas/{{ finca.id }}/fierros">
-                <label>Letras del fierro<input class="ganaderia-brand-input" name="letras" maxlength="20" placeholder="Ej. LR" autocomplete="off" autocapitalize="characters" required /></label>
-                <label>¿De quién es? (opcional)<input name="dueno" maxlength="140" placeholder="Dueño, esposa, hijo…" autocomplete="off" /></label>
-                <button class="ganaderia-primary" type="submit">Guardar fierro</button>
-              </form>
-            </details>
-          </div>
           <div class="ganaderia-user-list">
             <div class="ganaderia-panel-heading"><div><span>EQUIPO</span><h2>Veterinarios asignados</h2></div><strong>{{ veterinarians|length }}</strong></div>
             {% for veterinarian, vet_user in veterinarians %}
@@ -98,24 +81,6 @@
       </main>
     </div>
   </div>
-  <dialog class="ganaderia-modal ganaderia-move-modal" id="editBrandDialog">
-    <div class="ganaderia-modal-header"><div><span>FIERRO</span><h2>Editar fierro</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('editBrandDialog').close()">×</button></div>
-    <form class="ganaderia-animal-modal-form" id="editBrandForm" method="post">
-      <label class="ganaderia-full-field">Letras del fierro<input class="ganaderia-brand-input" name="letras" maxlength="20" autocomplete="off" autocapitalize="characters" required /></label>
-      <label class="ganaderia-full-field">¿De quién es? (opcional)<input name="dueno" maxlength="140" autocomplete="off" /></label>
-      <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('editBrandDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar cambios</button></div>
-    </form>
-  </dialog>
-  <script>
-    function editBrand(button) {
-      const form = document.getElementById("editBrandForm");
-      form.action = "/ganaderia/fincas/{{ finca.id }}/fierros/" + button.dataset.id + "/editar";
-      form.elements.letras.value = button.dataset.letters;
-      form.elements.dueno.value = button.dataset.owner;
-      document.getElementById("editBrandDialog").showModal();
-    }
-    document.getElementById("editBrandDialog").addEventListener("click", function (event) { if (event.target === this) this.close(); });
-  </script>
   {% if current.rol in ["superadmin", "veterinario"] %}
     <dialog class="ganaderia-modal" id="editFarmDialog">
       <div class="ganaderia-modal-header"><div><span>EXPEDIENTE DE FINCA</span><h2>Editar {{ finca.nombre }}</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('editFarmDialog').close()">×</button></div>

@@ -3586,15 +3586,6 @@ def create_app():
             current=current,
             finca=finca,
             brands=ganaderia_farm_brands(finca.id),
-            brand_counts=dict(
-                db.session.query(GanaderiaAnimalFierro.fierro_id, func.count(GanaderiaAnimalFierro.animal_id))
-                .join(GanaderiaFierro, GanaderiaFierro.id == GanaderiaAnimalFierro.fierro_id)
-                .filter(GanaderiaFierro.finca_id == finca.id)
-                .group_by(GanaderiaAnimalFierro.fierro_id)
-                .all()
-            ),
-            brand_saved=request.args.get("fierro") == "1",
-            brand_removed=request.args.get("fierro") == "0",
             veterinarians=veterinarians,
             farm_users=farm_users,
             available_vets=available_vets,
@@ -3621,6 +3612,27 @@ def create_app():
             today=today,
         )
 
+    @app.get("/ganaderia/fincas/<int:finca_id>/fierros")
+    @ganaderia_login_required
+    def ganaderia_fierros(finca_id):
+        finca = ganaderia_get_accessible_farm_or_404(finca_id)
+        return render_template(
+            "ganaderia_fierros.html",
+            current=ganaderia_current_user(),
+            finca=finca,
+            brands=ganaderia_farm_brands(finca.id),
+            brand_counts=dict(
+                db.session.query(GanaderiaAnimalFierro.fierro_id, func.count(GanaderiaAnimalFierro.animal_id))
+                .join(GanaderiaFierro, GanaderiaFierro.id == GanaderiaAnimalFierro.fierro_id)
+                .filter(GanaderiaFierro.finca_id == finca.id)
+                .group_by(GanaderiaAnimalFierro.fierro_id)
+                .all()
+            ),
+            brand_saved=request.args.get("fierro") == "1",
+            brand_removed=request.args.get("fierro") == "0",
+            error=request.args.get("error"),
+        )
+
     @app.post("/ganaderia/fincas/<int:finca_id>/fierros")
     @app.post("/ganaderia/fincas/<int:finca_id>/fierros/<int:fierro_id>/editar")
     @ganaderia_login_required
@@ -3639,7 +3651,7 @@ def create_app():
         ):
             error = f"El fierro {letters} ya está registrado en esta finca."
         if error:
-            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error=error))
+            return redirect(url_for("ganaderia_fierros", finca_id=finca.id, error=error))
         try:
             if not brand:
                 brand = GanaderiaFierro(finca_id=finca.id, fecha_registro=datetime.utcnow())
@@ -3649,8 +3661,8 @@ def create_app():
             db.session.commit()
         except SQLAlchemyError:
             db.session.rollback()
-            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="No se pudo guardar el fierro."))
-        return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, fierro="1", _anchor="fierros"))
+            return redirect(url_for("ganaderia_fierros", finca_id=finca.id, error="No se pudo guardar el fierro."))
+        return redirect(url_for("ganaderia_fierros", finca_id=finca.id, fierro="1"))
 
     @app.post("/ganaderia/fincas/<int:finca_id>/fierros/<int:fierro_id>/quitar")
     @ganaderia_login_required
@@ -3659,7 +3671,7 @@ def create_app():
         brand = GanaderiaFierro.query.filter_by(id=fierro_id, finca_id=finca.id).first_or_404()
         if GanaderiaAnimalFierro.query.filter_by(fierro_id=brand.id).first():
             return redirect(url_for(
-                "ganaderia_finca_detalle",
+                "ganaderia_fierros",
                 finca_id=finca.id,
                 error=f"No se puede quitar el fierro {brand.letras} porque hay animales que lo llevan.",
             ))
@@ -3668,8 +3680,8 @@ def create_app():
             db.session.commit()
         except SQLAlchemyError:
             db.session.rollback()
-            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="No se pudo quitar el fierro."))
-        return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, fierro="0", _anchor="fierros"))
+            return redirect(url_for("ganaderia_fierros", finca_id=finca.id, error="No se pudo quitar el fierro."))
+        return redirect(url_for("ganaderia_fierros", finca_id=finca.id, fierro="0"))
 
     @app.post("/ganaderia/fincas/<int:finca_id>/usuarios")
     @ganaderia_operador_required
@@ -3907,6 +3919,13 @@ def create_app():
         else:
             type_filter = ""
         brands = ganaderia_farm_brands(finca.id)
+        # Cuantos animales de la vista actual lleva cada fierro (None = sin fierro).
+        brand_counts = dict(
+            query.outerjoin(GanaderiaAnimalFierro, GanaderiaAnimalFierro.animal_id == GanaderiaAnimal.id)
+            .with_entities(GanaderiaAnimalFierro.fierro_id, func.count(GanaderiaAnimal.id))
+            .group_by(GanaderiaAnimalFierro.fierro_id)
+            .all()
+        )
         brand_filter = request.args.get("fierro", "").strip().lower()
         if brand_filter == "sin":
             query = query.filter(~GanaderiaAnimal.marca.has())
@@ -3957,6 +3976,7 @@ def create_app():
             type_filter=type_filter,
             brands=brands,
             brand_filter=brand_filter,
+            brand_counts=brand_counts,
             parent_options=ganaderia_parent_options(finca.id),
             animal_types=GANADERIA_ANIMAL_TYPES,
             animal_type_label=ganaderia_animal_type_label,

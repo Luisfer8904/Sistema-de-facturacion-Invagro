@@ -10114,11 +10114,23 @@ a.cd-item-main { color: inherit; text-decoration: none; }
 }
 
 /* Fierros de la finca */
-.ganaderia-brands { grid-column: 1 / -1; scroll-margin-top: 80px; }
 .ganaderia-brand-mark { min-width: 52px; width: fit-content; padding: 7px 12px; color: #7a3b12; background: #fdf0d8; border: 1px solid #f0d4a2; border-radius: 8px; font-weight: 900; letter-spacing: .06em; text-align: center; }
 .ganaderia-brands small a { color: #2f654f; font-weight: 800; }
 .ganaderia-person-line > .ganaderia-brand-actions { display: flex; align-items: center; gap: 4px; }
 .ganaderia-brand-input { text-transform: uppercase; }
 .ganaderia-brand-input::placeholder { text-transform: none; }
 .ganaderia-two-fields[hidden] { display: none !important; }
-@media (max-width: 700px) { .ganaderia-search-filters .ganaderia-brand-filter { order: 1; grid-column: 1 / -1; } }
+.ganaderia-brands h3 { margin: 18px 0 0; }
+#agregar { scroll-margin-top: 80px; }
+.ganaderia-brand-tag { display: inline-block; padding: 1px 8px; color: #7a3b12; background: #fdf0d8; border: 1px solid #f0d4a2; border-radius: 6px; font-size: .78rem; font-weight: 900; letter-spacing: .05em; vertical-align: 1px; }
+.ganaderia-brand-tabs { align-items: center; }
+.ganaderia-brand-tabs > span { flex: 0 0 auto; color: #78867e; font-size: .8rem; font-weight: 800; }
+.ganaderia-brand-tabs a { gap: 6px; }
+.ganaderia-brand-tabs a b { opacity: .7; }
+.ganaderia-animal-tabs a.ganaderia-brand-add { color: #76501a; background: #fff0d2; border-color: #f0d4a2; }
+.ganaderia-brands-card { margin-top: 16px; padding: 18px 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; color: #26372f; background: #fff; border: 1px solid #dfe6e1; border-radius: 8px; text-decoration: none; }
+.ganaderia-brands-card > div { min-width: 0; display: grid; gap: 8px; }
+.ganaderia-brands-card > div > span { color: #78867e; font-size: .8rem; font-weight: 700; }
+.ganaderia-brands-card > strong { color: #8e5e1a; }
+.ganaderia-brands-line { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 981px) { .ganaderia-brand-tabs { flex-wrap: wrap; overflow: visible; } }
