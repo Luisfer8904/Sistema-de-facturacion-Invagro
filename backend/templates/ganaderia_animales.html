@@ -28,6 +28,7 @@
               <input type="search" name="q" value="{{ search }}" placeholder="Buscar por arete, nombre o raza" />
               <select name="estado" aria-label="Estado" onchange="this.form.submit()">{% for value, label in [("activo", "Activos"), ("vendido", "Vendidos"), ("fallecido", "Fallecidos"), ("inactivo", "Inactivos"), ("todos", "Todos")] %}<option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
               <select name="sexo" aria-label="Sexo" onchange="this.form.submit()"><option value="">Sexo</option><option value="hembra" {% if sex_filter == "hembra" %}selected{% endif %}>Hembras</option><option value="macho" {% if sex_filter == "macho" %}selected{% endif %}>Machos</option></select>
+              {% if brands %}<select class="ganaderia-brand-filter" name="fierro" aria-label="Fierro" onchange="this.form.submit()"><option value="">Fierro</option>{% for item in brands %}<option value="{{ item.id }}" {% if brand_filter == item.id|string %}selected{% endif %}>{{ item.letras }}{% if item.dueno %} · {{ item.dueno }}{% endif %}</option>{% endfor %}<option value="sin" {% if brand_filter == "sin" %}selected{% endif %}>Sin fierro</option></select>{% endif %}
               <button type="submit">Buscar</button>
               <a class="ganaderia-export-link" href="/ganaderia/fincas/{{ finca.id }}/animales.csv" title="Descargar inventario completo para Excel"><span class="ganaderia-animal-wide">Exportar &nbsp;</span>Excel</a>
             </form>
@@ -36,9 +37,9 @@
                 {% set last_activity = latest_activities.get(animal.id) %}
                 <div class="ganaderia-animal-row">
                   {% if animal.foto %}<img class="ganaderia-animal-list-photo" src="{{ url_for('static', filename='uploads/animales/' ~ animal.foto) }}" alt="Foto de {{ animal.nombre or animal.codigo }}" />{% else %}<span class="ganaderia-animal-sex {{ animal.sexo }}">{{ "H" if animal.sexo == "hembra" else "M" }}</span>{% endif %}
-                  <a class="ganaderia-animal-main-link ganaderia-stretched-link" href="/ganaderia/fincas/{{ finca.id }}/animales/{{ animal.id }}"><strong>{{ animal.nombre or animal.codigo }}</strong><small class="ganaderia-animal-wide">Arete {{ animal.codigo }} · {{ animal.raza or "Raza pendiente" }}</small>{% if animal.tipo_animal %}<em class="ganaderia-type-badge">{{ animal_type_label(animal) }}</em>{% endif %}
+                  <a class="ganaderia-animal-main-link ganaderia-stretched-link" href="/ganaderia/fincas/{{ finca.id }}/animales/{{ animal.id }}"><strong>{{ animal.nombre or animal.codigo }}</strong><small class="ganaderia-animal-wide">Arete {{ animal.codigo }} · {{ animal.raza or "Raza pendiente" }}{% if animal.fierro %} · Fierro {{ animal.fierro.letras }}{% endif %}</small>{% if animal.tipo_animal %}<em class="ganaderia-type-badge">{{ animal_type_label(animal) }}</em>{% endif %}
                     {% set age = age_label(animal.fecha_nacimiento, today) if animal.fecha_nacimiento else "" %}
-                    <small class="ganaderia-animal-compact">#{{ animal.codigo }}{% if animal.raza %} · {{ animal.raza }}{% endif %}{% if age %} · {{ age|replace(" y ", " ")|replace(" meses", " m")|replace(" mes", " m") }}{% endif %}</small>
+                    <small class="ganaderia-animal-compact">#{{ animal.codigo }}{% if animal.fierro %} · <b>{{ animal.fierro.letras }}</b>{% endif %}{% if animal.raza %} · {{ animal.raza }}{% endif %}{% if age %} · {{ age|replace(" y ", " ")|replace(" meses", " m")|replace(" mes", " m") }}{% endif %}</small>
                     <small class="ganaderia-animal-compact">{% if animal.estado != "activo" %}<b>{{ animal.estado|capitalize }}</b> · {% endif %}{{ paddock_names.get(animal.potrero_id, "Sin potrero") }}{% if last_activity %} · {{ activity_label(last_activity.tipo) }} {{ last_activity.fecha.strftime('%d/%m' if last_activity.fecha.year == today.year else '%d/%m/%y') }}{% endif %}</small>
                   </a>
                   <div class="ganaderia-animal-birth"><small>Nacimiento</small><strong>{{ animal.fecha_nacimiento.strftime('%d/%m/%Y') if animal.fecha_nacimiento else "Pendiente" }}</strong>{% if animal.fecha_nacimiento %}<em>{{ age_label(animal.fecha_nacimiento, today) or "" }}</em>{% endif %}</div>
@@ -48,7 +49,7 @@
                   {% if current.rol in ["superadmin", "veterinario", "finca"] %}<button class="ganaderia-move-button" type="button" data-animal-id="{{ animal.id }}" data-animal-name="{{ animal.nombre or animal.codigo }}" data-paddock-id="{{ animal.potrero_id or '' }}" onclick="openMoveAnimal(this)">Mover</button>{% endif %}
                   <a class="ganaderia-animal-detail-link" href="/ganaderia/fincas/{{ finca.id }}/animales/{{ animal.id }}" aria-label="Ver expediente">→</a>
                 </div>
-              {% else %}<div class="ganaderia-empty-state">{% if search or status_filter != "activo" or sex_filter or type_filter %}<strong>No hay animales con ese filtro</strong><p><a href="/ganaderia/fincas/{{ finca.id }}/animales?estado=todos">Ver todos los animales</a></p>{% else %}<strong>No hay animales activos</strong><p>Registra el primer animal para iniciar su expediente.</p>{% endif %}</div>{% endfor %}
+              {% else %}<div class="ganaderia-empty-state">{% if search or status_filter != "activo" or sex_filter or type_filter or brand_filter %}<strong>No hay animales con ese filtro</strong><p><a href="/ganaderia/fincas/{{ finca.id }}/animales?estado=todos">Ver todos los animales</a></p>{% else %}<strong>No hay animales activos</strong><p>Registra el primer animal para iniciar su expediente.</p>{% endif %}</div>{% endfor %}
             </div>
           </div>
         </section>
@@ -64,6 +65,7 @@
         <label>Nombre<input name="nombre" value="{{ form_values.nombre }}" /></label>
         {% set selected_animal_type = form_values.tipo_animal %}{% include "partials/ganaderia_animal_type_field.html" %}
         {% set origin_values = form_values %}{% set origin_required = true %}{% include "partials/ganaderia_animal_origin_fields.html" %}
+        {% set selected_brand = form_values.fierro_id %}{% set new_brand = form_values %}{% include "partials/ganaderia_brand_field.html" %}
         <label class="ganaderia-full-field ganaderia-photo-field">Foto del animal<input type="file" name="foto" accept="image/jpeg,image/png,image/webp" /><small>JPG, PNG o WEBP. La imagen se mostrará completa.</small></label>
         <div class="ganaderia-two-fields"><label>Sexo<select name="sexo"><option value="hembra" {% if form_values.sexo == 'hembra' %}selected{% endif %}>Hembra</option><option value="macho" {% if form_values.sexo == 'macho' %}selected{% endif %}>Macho</option></select></label><label>Raza<input name="raza" value="{{ form_values.raza }}" /></label></div>
         <div class="ganaderia-two-fields"><label>Nacimiento<input type="date" name="fecha_nacimiento" value="{{ form_values.fecha_nacimiento }}" /></label><label>Peso actual (lb)<input type="number" step="0.01" min="0" name="peso_actual" value="{{ form_values.peso_actual }}" /></label></div>

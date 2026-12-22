@@ -81,6 +81,8 @@ from models import (
     GanaderiaActividad,
     GanaderiaAnimal,
     GanaderiaAnimalFicha,
+    GanaderiaAnimalFierro,
+    GanaderiaFierro,
     GanaderiaPalpacionDetalle,
     GanaderiaPalpacionLote,
     GanaderiaPotrero,
@@ -2577,6 +2579,58 @@ def create_app():
             animal.ficha = GanaderiaAnimalFicha()
         return animal.ficha
 
+    def ganaderia_farm_brands(finca_id):
+        """Fierros registrados en la finca, por letras."""
+        return (
+            GanaderiaFierro.query.filter_by(finca_id=finca_id)
+            .order_by(GanaderiaFierro.letras.asc(), GanaderiaFierro.id.asc())
+            .all()
+        )
+
+    def ganaderia_clean_brand(raw_letters, raw_owner):
+        """Letras en mayuscula y sin espacios de mas. Devuelve (letras, dueno, error)."""
+        letters = " ".join((raw_letters or "").split()).upper()
+        owner = " ".join((raw_owner or "").split())
+        error = None
+        if not letters:
+            error = "Escribe las letras del fierro."
+        elif len(letters) > 20:
+            error = "Las letras del fierro no pueden pasar de 20 caracteres."
+        elif len(owner) > 140:
+            error = "El nombre del dueño del fierro es muy largo."
+        return letters, owner or None, error
+
+    def ganaderia_brand_from_form(finca_id):
+        """Fierro elegido en el formulario del animal. Devuelve (fierro, error).
+
+        Con "nuevo" devuelve un fierro sin guardar, o el existente si las letras
+        ya estan registradas en la finca.
+        """
+        choice = request.form.get("fierro_id", "").strip()
+        if not choice:
+            return None, None
+        brands = ganaderia_farm_brands(finca_id)
+        if choice == "nuevo":
+            letters, owner, error = ganaderia_clean_brand(
+                request.form.get("fierro_letras"), request.form.get("fierro_dueno")
+            )
+            if error:
+                return None, error
+            brand = next((item for item in brands if item.letras == letters), None)
+            return brand or GanaderiaFierro(
+                finca_id=finca_id, letras=letters, dueno=owner, fecha_registro=datetime.utcnow()
+            ), None
+        brand = next((item for item in brands if str(item.id) == choice), None)
+        return brand, None if brand else "El fierro seleccionado no pertenece a esta finca."
+
+    def ganaderia_set_brand(animal, brand):
+        if not brand:
+            animal.marca = None
+        elif animal.marca:
+            animal.marca.fierro = brand
+        else:
+            animal.marca = GanaderiaAnimalFierro(fierro=brand)
+
     def ganaderia_parse_weight(raw_value):
         """Devuelve (peso, error) a partir de lo escrito en un formulario."""
         raw_value = (raw_value or "").strip()
@@ -3531,6 +3585,16 @@ def create_app():
             "ganaderia_finca_detalle.html",
             current=current,
             finca=finca,
+            brands=ganaderia_farm_brands(finca.id),
+            brand_counts=dict(
+                db.session.query(GanaderiaAnimalFierro.fierro_id, func.count(GanaderiaAnimalFierro.animal_id))
+                .join(GanaderiaFierro, GanaderiaFierro.id == GanaderiaAnimalFierro.fierro_id)
+                .filter(GanaderiaFierro.finca_id == finca.id)
+                .group_by(GanaderiaAnimalFierro.fierro_id)
+                .all()
+            ),
+            brand_saved=request.args.get("fierro") == "1",
+            brand_removed=request.args.get("fierro") == "0",
             veterinarians=veterinarians,
             farm_users=farm_users,
             available_vets=available_vets,
@@ -3556,6 +3620,56 @@ def create_app():
             activity_label=ganaderia_activity_label,
             today=today,
         )
+
+    @app.post("/ganaderia/fincas/<int:finca_id>/fierros")
+    @app.post("/ganaderia/fincas/<int:finca_id>/fierros/<int:fierro_id>/editar")
+    @ganaderia_login_required
+    def ganaderia_guardar_fierro(finca_id, fierro_id=None):
+        finca = ganaderia_get_accessible_farm_or_404(finca_id)
+        brand = (
+            GanaderiaFierro.query.filter_by(id=fierro_id, finca_id=finca.id).first_or_404()
+            if fierro_id
+            else None
+        )
+        letters, owner, error = ganaderia_clean_brand(
+            request.form.get("letras"), request.form.get("dueno")
+        )
+        if not error and any(
+            item.letras == letters and item.id != fierro_id for item in ganaderia_farm_brands(finca.id)
+        ):
+            error = f"El fierro {letters} ya está registrado en esta finca."
+        if error:
+            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error=error))
+        try:
+            if not brand:
+                brand = GanaderiaFierro(finca_id=finca.id, fecha_registro=datetime.utcnow())
+                db.session.add(brand)
+            brand.letras = letters
+            brand.dueno = owner
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="No se pudo guardar el fierro."))
+        return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, fierro="1", _anchor="fierros"))
+
+    @app.post("/ganaderia/fincas/<int:finca_id>/fierros/<int:fierro_id>/quitar")
+    @ganaderia_login_required
+    def ganaderia_quitar_fierro(finca_id, fierro_id):
+        finca = ganaderia_get_accessible_farm_or_404(finca_id)
+        brand = GanaderiaFierro.query.filter_by(id=fierro_id, finca_id=finca.id).first_or_404()
+        if GanaderiaAnimalFierro.query.filter_by(fierro_id=brand.id).first():
+            return redirect(url_for(
+                "ganaderia_finca_detalle",
+                finca_id=finca.id,
+                error=f"No se puede quitar el fierro {brand.letras} porque hay animales que lo llevan.",
+            ))
+        try:
+            db.session.delete(brand)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, error="No se pudo quitar el fierro."))
+        return redirect(url_for("ganaderia_finca_detalle", finca_id=finca.id, fierro="0", _anchor="fierros"))
 
     @app.post("/ganaderia/fincas/<int:finca_id>/usuarios")
     @ganaderia_operador_required
@@ -3685,6 +3799,9 @@ def create_app():
             "tipo_animal": request.args.get("tipo_animal", "").strip(),
             "origen": "",
             "peso_nacimiento": "",
+            "fierro_id": "",
+            "fierro_letras": "",
+            "fierro_dueno": "",
         }
         if form_values["tipo_animal"] == "reproductor":
             form_values["sexo"] = "macho"
@@ -3715,8 +3832,9 @@ def create_app():
                 error = "El potrero seleccionado no pertenece a esta finca."
             elif GanaderiaAnimal.query.filter_by(finca_id=finca.id, codigo=form_values["codigo"]).first():
                 error = "Ya existe un animal con ese codigo en la finca."
+            brand, brand_error = ganaderia_brand_from_form(finca.id)
             if not error:
-                error = ganaderia_animal_type_error(form_values["tipo_animal"], sex)
+                error = ganaderia_animal_type_error(form_values["tipo_animal"], sex) or brand_error
 
             if not error:
                 photo_filename = None
@@ -3743,6 +3861,7 @@ def create_app():
                     record.tipo = form_values["tipo_animal"] or None
                     record.origen = origin
                     record.peso_nacimiento = birth_weight
+                    ganaderia_set_brand(animal, brand)
                     if weight is None and birth_weight is not None:
                         animal.peso_actual = birth_weight
                     db.session.add(animal)
@@ -3787,6 +3906,14 @@ def create_app():
             )
         else:
             type_filter = ""
+        brands = ganaderia_farm_brands(finca.id)
+        brand_filter = request.args.get("fierro", "").strip().lower()
+        if brand_filter == "sin":
+            query = query.filter(~GanaderiaAnimal.marca.has())
+        elif brand_filter in {str(item.id) for item in brands}:
+            query = query.filter(GanaderiaAnimal.marca.has(fierro_id=int(brand_filter)))
+        else:
+            brand_filter = ""
         if search:
             term = f"%{search}%"
             query = query.filter(
@@ -3828,6 +3955,8 @@ def create_app():
             status_filter=status_filter,
             sex_filter=sex_filter,
             type_filter=type_filter,
+            brands=brands,
+            brand_filter=brand_filter,
             parent_options=ganaderia_parent_options(finca.id),
             animal_types=GANADERIA_ANIMAL_TYPES,
             animal_type_label=ganaderia_animal_type_label,
@@ -4099,6 +4228,7 @@ def create_app():
                 }
         return render_template(
             "ganaderia_animal_detalle.html",
+            brands=ganaderia_farm_brands(finca.id),
             sires=ganaderia_farm_sires(finca.id),
             sire_services=sire_services,
             calves=calves,
@@ -4179,6 +4309,8 @@ def create_app():
         birth_weight, birth_weight_error = ganaderia_parse_weight(request.form.get("peso_nacimiento", ""))
         if not error:
             error = birth_weight_error or ganaderia_animal_type_error(animal_type, sex)
+        brand, brand_error = ganaderia_brand_from_form(finca.id)
+        error = error or brand_error
         if not error and origin and origin not in GANADERIA_ORIGINS:
             error = "Indica si el animal es de parto o de compra."
         if error:
@@ -4209,6 +4341,8 @@ def create_app():
             record.origen = origin or None
             if "peso_nacimiento" in request.form:
                 record.peso_nacimiento = birth_weight
+            if "fierro_id" in request.form:
+                ganaderia_set_brand(animal, brand)
             animal.nombre = request.form.get("nombre", "").strip() or None
             animal.sexo = sex
             animal.raza = request.form.get("raza", "").strip() or None
@@ -5157,7 +5291,8 @@ def create_app():
         writer = csv.writer(output)
         writer.writerow([
             "Arete", "Nombre", "Tipo", "Sexo", "Raza", "Nacimiento", "Edad", "Peso actual (lb)",
-            "Espacio productivo", "Estado", "Origen", "Peso al nacer (lb)", "Madre", "Padre", "Procedencia", "Observaciones",
+            "Espacio productivo", "Estado", "Origen", "Peso al nacer (lb)", "Madre", "Padre", "Procedencia",
+            "Fierro", "Dueño del fierro", "Observaciones",
         ])
         for animal in animals:
             writer.writerow([
@@ -5176,6 +5311,8 @@ def create_app():
                 animal.madre_codigo or "",
                 animal.padre_codigo or "",
                 animal.procedencia or "",
+                animal.fierro.letras if animal.fierro else "",
+                (animal.fierro.dueno or "") if animal.fierro else "",
                 (animal.observaciones or "").replace("\n", " "),
             ])
         # BOM para que Excel abra correctamente los acentos.

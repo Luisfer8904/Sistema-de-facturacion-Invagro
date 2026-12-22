@@ -201,6 +201,17 @@ class GanaderiaAnimal(db.Model):
         cascade="all, delete-orphan",
     )
 
+    marca = db.relationship(
+        "GanaderiaAnimalFierro",
+        uselist=False,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+    )
+
+    @property
+    def fierro(self):
+        return self.marca.fierro if self.marca else None
+
     @property
     def tipo_animal(self):
         return (self.ficha.tipo if self.ficha else None) or ""
@@ -234,6 +245,47 @@ class GanaderiaAnimalFicha(db.Model):
     # parto o compra
     origen = db.Column(db.String(20))
     peso_nacimiento = db.Column(db.Numeric(10, 2))
+
+
+class GanaderiaFierro(db.Model):
+    """Fierro (marca) registrado en una finca. Una finca puede tener varios."""
+
+    __tablename__ = "inva_ganaderia_fierros"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    finca_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_fincas.id"),
+        nullable=False,
+        index=True,
+    )
+    letras = db.Column(db.String(20), nullable=False)
+    # De quien es: el propietario, su esposa, un hijo...
+    dueno = db.Column(db.String(140))
+    fecha_registro = db.Column(db.DateTime)
+
+
+class GanaderiaAnimalFierro(db.Model):
+    """Fierro que lleva el animal. Tabla propia para no alterar la de animales."""
+
+    __tablename__ = "inva_ganaderia_animal_fierro"
+    __table_args__ = {"extend_existing": True}
+
+    animal_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_animales.id"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    fierro_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_fierros.id"),
+        nullable=False,
+        index=True,
+    )
+
+    fierro = db.relationship("GanaderiaFierro", lazy="joined")
 
 
 class GanaderiaActividad(db.Model):

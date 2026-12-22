@@ -10112,3 +10112,13 @@ a.cd-item-main { color: inherit; text-decoration: none; }
   .ganaderia-animal-row > .ganaderia-animal-sex,
   .ganaderia-animal-row > .ganaderia-animal-list-photo { width: 54px; height: 54px; border-radius: 12px; }
 }
+
+/* Fierros de la finca */
+.ganaderia-brands { grid-column: 1 / -1; scroll-margin-top: 80px; }
+.ganaderia-brand-mark { min-width: 52px; width: fit-content; padding: 7px 12px; color: #7a3b12; background: #fdf0d8; border: 1px solid #f0d4a2; border-radius: 8px; font-weight: 900; letter-spacing: .06em; text-align: center; }
+.ganaderia-brands small a { color: #2f654f; font-weight: 800; }
+.ganaderia-person-line > .ganaderia-brand-actions { display: flex; align-items: center; gap: 4px; }
+.ganaderia-brand-input { text-transform: uppercase; }
+.ganaderia-brand-input::placeholder { text-transform: none; }
+.ganaderia-two-fields[hidden] { display: none !important; }
+@media (max-width: 700px) { .ganaderia-search-filters .ganaderia-brand-filter { order: 1; grid-column: 1 / -1; } }
