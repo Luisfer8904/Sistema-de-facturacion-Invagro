@@ -20,7 +20,6 @@
         <a class="{% if ganaderia_section == 'leche' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/leche"><span>◐</span> Leche</a>
         <a class="{% if ganaderia_section == 'fierros' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/fierros"><span>♨&#xFE0E;</span> Fierros</a>
         <a class="{% if ganaderia_section == 'potreros' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/potreros"><span>▦</span> Lotes y potreros</a>
-        <a class="{% if ganaderia_section == 'partos' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/partos"><span>◇</span> Próximos partos</a>
         <a class="{% if ganaderia_section == 'actividades' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/actividades"><span>✓</span> Actividades</a>
       </div>
     {% endif %}
@@ -38,7 +37,7 @@
     <a class="{% if ganaderia_section == 'resumen' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}"><span aria-hidden="true">⌂</span>Finca</a>
     <a class="{% if ganaderia_section == 'animales' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/animales"><span aria-hidden="true">◉</span>Animales</a>
     <a class="{% if ganaderia_section == 'actividades' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/actividades"><span aria-hidden="true">✓</span>Actividades</a>
-    <a class="{% if ganaderia_section == 'partos' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/partos"><span aria-hidden="true">◇</span>Partos</a>
+    <a class="{% if ganaderia_section == 'leche' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/leche"><span aria-hidden="true">◐</span>Leche</a>
   {% else %}
     <a class="{% if ganaderia_active == 'dashboard' %}active{% endif %}" href="/ganaderia/dashboard"><span aria-hidden="true">⌂</span>Inicio</a>
     <a class="{% if ganaderia_active == 'fincas' %}active{% endif %}" href="/ganaderia/fincas"><span aria-hidden="true">▦</span>{{ "Mi finca" if session.get('ganaderia_rol') == 'finca' else "Fincas" }}</a>
