@@ -19,7 +19,7 @@
               {% for item in paddocks %}
                 <a class="ganaderia-paddock-card{% if not item.activo %} inactive{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/potreros/{{ item.id }}">
                   <div class="ganaderia-paddock-icon">{{ item.tipo[:1]|upper }}</div>
-                  <div><small>{{ item.tipo|capitalize }}{% if item.tipo == "repasto" %} · Engorde{% endif %}</small><h3>{{ item.nombre }}</h3><p>{{ item.descripcion or ("Grupo productivo destinado a engorde" if item.tipo == "repasto" else "Sin observaciones") }}</p></div>
+                  <div><small>{{ item.tipo|capitalize }}{% if item.tipo == "repasto" %} · Engorde{% endif %}{% if item.de_ordeno %} · Ordeño{% endif %}</small><h3>{{ item.nombre }}</h3><p>{{ item.descripcion or ("Grupo productivo destinado a engorde" if item.tipo == "repasto" else "Sin observaciones") }}</p></div>
                   <span class="ganaderia-paddock-arrow">→</span>
                   <dl><div><dt>Animales</dt><dd>{{ animal_counts.get(item.id, 0) }}</dd></div><div><dt>Capacidad</dt><dd>{{ item.capacidad or "—" }}</dd></div></dl>
                 </a>
@@ -41,6 +41,7 @@
         <label>Tipo<select id="paddockType" name="tipo"><option value="potrero">Potrero</option><option value="lote">Lote</option><option value="repasto">Repasto (engorde)</option><option value="corral">Corral</option></select><small class="ganaderia-field-hint" id="paddockTypeHint">Área física de pastoreo.</small></label>
         <label>Capacidad de animales<input type="number" name="capacidad" min="0" /></label>
         <label>Descripción<textarea name="descripcion" rows="4"></textarea></label>
+        <label class="ganaderia-milking-check" id="paddockMilking"><input type="checkbox" name="de_ordeno" value="1" /><span><b>Este grupo se ordeña</b><small>Podrás anotar la leche de todo el grupo y ver su gráfica.</small></span></label>
         <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('newPaddockDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Crear espacio</button></div>
       </form>
     </dialog>
@@ -58,6 +59,7 @@
       };
       paddockType.addEventListener("change", () => {
         paddockTypeHint.textContent = paddockTypeHints[paddockType.value] || "";
+        document.getElementById("paddockMilking").hidden = paddockType.value === "repasto";
       });
     </script>
   {% endif %}

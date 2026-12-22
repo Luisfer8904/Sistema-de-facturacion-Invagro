@@ -164,6 +164,28 @@ class GanaderiaPotrero(db.Model):
     activo = db.Column(db.Boolean, nullable=False, default=True)
     fecha_registro = db.Column(db.DateTime)
 
+    marca_ordeno = db.relationship(
+        "GanaderiaPotreroOrdeno", uselist=False, lazy="selectin", cascade="all, delete-orphan"
+    )
+
+    @property
+    def de_ordeno(self):
+        return self.marca_ordeno is not None
+
+
+class GanaderiaPotreroOrdeno(db.Model):
+    """Marca los lotes que se ordenan. Tabla propia para no alterar la de potreros."""
+
+    __tablename__ = "inva_ganaderia_potrero_ordeno"
+    __table_args__ = {"extend_existing": True}
+
+    potrero_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_potreros.id"),
+        primary_key=True,
+        autoincrement=False,
+    )
+
 
 class GanaderiaAnimal(db.Model):
     __tablename__ = "inva_ganaderia_animales"
@@ -372,6 +394,59 @@ class GanaderiaLecheAnimal(db.Model):
     fecha = db.Column(db.Date, nullable=False, index=True)
     manana = db.Column(db.Numeric(10, 2))
     tarde = db.Column(db.Numeric(10, 2))
+    registrada_por_user_id = db.Column(
+        db.Integer, db.ForeignKey("inva_ganaderia_usuarios.id"), nullable=False
+    )
+    fecha_registro = db.Column(db.DateTime)
+
+    lote = db.relationship(
+        "GanaderiaLecheAnimalLote", uselist=False, lazy="selectin", cascade="all, delete-orphan"
+    )
+
+
+class GanaderiaLecheAnimalLote(db.Model):
+    """Lote en que estaba la vaca al anotar su leche, aunque despues la muevan."""
+
+    __tablename__ = "inva_ganaderia_leche_animal_lote"
+    __table_args__ = {"extend_existing": True}
+
+    leche_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_leche_animal.id"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    # Vacio: la vaca no estaba en ningun lote.
+    potrero_id = db.Column(db.Integer, db.ForeignKey("inva_ganaderia_potreros.id"), index=True)
+
+
+class GanaderiaLecheLote(db.Model):
+    """Total de leche de un lote de ordeno en un dia."""
+
+    __tablename__ = "inva_ganaderia_leche_lote"
+    __table_args__ = (
+        db.UniqueConstraint("potrero_id", "fecha", name="uq_gan_leche_lote_fecha"),
+        {"extend_existing": True},
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    finca_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_fincas.id"),
+        nullable=False,
+        index=True,
+    )
+    potrero_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_potreros.id"),
+        nullable=False,
+        index=True,
+    )
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    manana = db.Column(db.Numeric(10, 2))
+    tarde = db.Column(db.Numeric(10, 2))
+    # Cuantas vacas tenia el lote al anotar, para el promedio por vaca.
+    vacas = db.Column(db.Integer)
     registrada_por_user_id = db.Column(
         db.Integer, db.ForeignKey("inva_ganaderia_usuarios.id"), nullable=False
     )

@@ -15,7 +15,7 @@
         {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
         <section class="ganaderia-paddock-detail-hero">
           <div class="ganaderia-paddock-icon">{{ paddock.tipo[:1]|upper }}</div>
-          <div><span>{{ paddock.tipo|upper }}{% if paddock.tipo == "repasto" %} · ENGORDE{% endif %}</span><h2>{{ paddock.nombre }}</h2><p>{{ paddock.descripcion or ("Grupo productivo destinado a crecimiento y engorde" if paddock.tipo == "repasto" else "Sin observaciones registradas") }}</p></div>
+          <div><span>{{ paddock.tipo|upper }}{% if paddock.tipo == "repasto" %} · ENGORDE{% endif %}{% if paddock.de_ordeno %} · ORDEÑO{% endif %}</span><h2>{{ paddock.nombre }}</h2><p>{{ paddock.descripcion or ("Grupo productivo destinado a crecimiento y engorde" if paddock.tipo == "repasto" else "Sin observaciones registradas") }}</p></div>
           <span class="ganaderia-status {{ 'active' if paddock.activo else 'inactive' }}">{{ "Activo" if paddock.activo else "Inactivo" }}</span>
         </section>
 
@@ -24,10 +24,13 @@
           <article><span>Capacidad</span><strong>{{ paddock.capacidad or "Sin límite" }}</strong></article>
           <article><span>Ocupación</span><strong>{{ occupancy_percent ~ '%' if occupancy_percent is not none else "—" }}</strong></article>
           <article><span>Peso promedio</span><strong>{{ average_weight ~ ' lb' if average_weight is not none else "—" }}</strong></article>
+          {% if paddock.de_ordeno %}<article><span>Leche por día, últimos 7 días</span><strong>{{ "{:,.1f} L".format(milk_days|sum(attribute="litros") / milk_days|length) if milk_days else "—" }}</strong></article>{% endif %}
         </section>
 
         <nav class="ganaderia-paddock-quick-actions" aria-label="Acciones rápidas del lote">
           {% if current.rol in ["superadmin", "veterinario", "finca"] %}<a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/animales?new=1&amp;potrero_id={{ paddock.id }}">+ Nuevo animal en este lote</a>{% endif %}
+          {% if paddock.de_ordeno %}<a class="ganaderia-secondary" href="/ganaderia/fincas/{{ finca.id }}/leche/registrar#lote-{{ paddock.id }}">Anotar leche</a>
+          <a class="ganaderia-secondary" href="/ganaderia/fincas/{{ finca.id }}/leche?lote={{ paddock.id }}">Ver gráfica de leche</a>{% endif %}
           <a class="ganaderia-secondary" href="/ganaderia/fincas/{{ finca.id }}/animales">Mover animales</a>
           <a class="ganaderia-secondary" href="/ganaderia/fincas/{{ finca.id }}/actividades">Registrar actividad</a>
           {% if current.rol in ["superadmin", "veterinario", "finca"] %}<button class="ganaderia-secondary" type="button" onclick="document.getElementById('editPaddockDialog').showModal()">Editar espacio</button>{% endif %}
@@ -58,9 +61,10 @@
       <div class="ganaderia-modal-header"><div><span>ESPACIO PRODUCTIVO</span><h2>Editar {{ paddock.nombre }}</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('editPaddockDialog').close()">×</button></div>
       <form class="ganaderia-animal-modal-form" method="post" action="/ganaderia/fincas/{{ finca.id }}/potreros/{{ paddock.id }}/editar">
         <label>Nombre<input name="nombre" value="{{ paddock.nombre }}" required /></label>
-        <label>Tipo<select name="tipo">{% for value, label in [("potrero", "Potrero"), ("lote", "Lote"), ("repasto", "Repasto (engorde)"), ("corral", "Corral")] %}<option value="{{ value }}" {% if paddock.tipo == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Tipo<select name="tipo" onchange="document.getElementById('paddockMilking').hidden = this.value === 'repasto'">{% for value, label in [("potrero", "Potrero"), ("lote", "Lote"), ("repasto", "Repasto (engorde)"), ("corral", "Corral")] %}<option value="{{ value }}" {% if paddock.tipo == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         <div class="ganaderia-two-fields"><label>Capacidad de animales<input type="number" name="capacidad" min="0" value="{{ paddock.capacidad or '' }}" /></label><label>Estado<select name="activo"><option value="1" {% if paddock.activo %}selected{% endif %}>Activo</option><option value="0" {% if not paddock.activo %}selected{% endif %}>Inactivo</option></select></label></div>
         <label>Descripción<textarea name="descripcion" rows="3">{{ paddock.descripcion or '' }}</textarea></label>
+        <label class="ganaderia-milking-check" id="paddockMilking" {% if paddock.tipo == "repasto" %}hidden{% endif %}><input type="checkbox" name="de_ordeno" value="1" {% if paddock.de_ordeno %}checked{% endif %} /><span><b>Este grupo se ordeña</b><small>Podrás anotar la leche de todo el grupo y ver su gráfica.</small></span></label>
         <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('editPaddockDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar cambios</button></div>
       </form>
     </dialog>
