@@ -9,7 +9,7 @@
       <div><span>Pendientes</span><strong>{{ cobros_pendientes_count or 0 }}</strong></div>
       <div><span>Saldo pendiente</span><strong>L {{ "{:,.2f}".format(cobros_saldo_total or 0) }}</strong></div>
       <div><span>Pagados</span><strong>{{ cobros_pagados_count or 0 }}</strong></div>
-      <a class="personal-charge-new" href="/facturacion" title="Los cobros personales se crean desde Nueva factura">+ Nuevo cobro<small>desde Nueva factura</small></a>
+      <a class="personal-charge-new" href="/facturacion?cobro=1">+ Nuevo cobro<small>con descripción libre</small></a>
     </section>
 
     {% if personal_charge_message %}<div class="{{ 'form-error' if personal_charge_message_error else 'form-success' }}">{{ personal_charge_message }}</div>{% endif %}

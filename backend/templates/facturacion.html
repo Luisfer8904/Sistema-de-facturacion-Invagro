@@ -72,6 +72,10 @@
 
       <main class="content-area pos-layout">
         <section class="pos-left" id="product-catalog">
+          <button class="charge-shortcut" type="button" id="charge-shortcut">
+            <span aria-hidden="true">✍️</span>
+            <span><strong>Cobro personal con descripción</strong><small>Para vender algo que no está en productos</small></span>
+          </button>
           <div class="pos-search">
             <input
               type="text"
@@ -296,11 +300,11 @@
       <div class="modal-header">
         <div>
           <h3 id="charge-modal-title">Cobro personal</h3>
-          <span id="charge-modal-client">Cliente: -</span>
         </div>
         <button class="modal-close" type="button" data-charge-close aria-label="Cerrar">×</button>
       </div>
       <div class="charge-modal-body" id="charge-modal-form">
+        <div class="charge-modal-client" id="charge-modal-client-slot"><label for="cliente-search">Cliente</label></div>
         <div class="charge-modal-lines">
           <div class="charge-modal-items" id="charge-modal-items"></div>
           <button class="charge-modal-add" type="button" id="charge-modal-add">+ Agregar algo que no está en productos</button>
@@ -531,7 +535,7 @@
         }
         renderClientOptions(clientSearch.value);
         // En celular, subir el buscador para que la lista no quede detrás del teclado
-        if (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) {
+        if (!clientSearch.closest("#charge-modal") && window.matchMedia && window.matchMedia("(max-width: 720px)").matches) {
           setTimeout(() => {
             const top = clientSearch.getBoundingClientRect().top + window.scrollY - 90;
             window.scrollTo({ top, behavior: "smooth" });
@@ -1225,7 +1229,9 @@
 
     // ---- Cobro personal: confirmacion rapida en un panel ----
     const chargeModal = document.getElementById("charge-modal");
-    const chargeModalClient = document.getElementById("charge-modal-client");
+    const chargeShortcut = document.getElementById("charge-shortcut");
+    const chargeClientSlot = document.getElementById("charge-modal-client-slot");
+    const clientDropdownHome = clientDropdown ? clientDropdown.parentElement : null;
     const chargeModalItems = document.getElementById("charge-modal-items");
     const chargeModalAdd = document.getElementById("charge-modal-add");
     const chargeModalTotal = document.getElementById("charge-modal-total");
@@ -1239,7 +1245,6 @@
     const chargeModalCancel = document.getElementById("charge-modal-cancel");
     const chargeModalOrder = document.getElementById("charge-modal-order");
     const chargeModalView = document.getElementById("charge-modal-view");
-    let pendingCharge = null;
     let chargeSaving = false;
 
     // Lineas libres (cosas fuera del catalogo). Se conservan si se cierra el panel sin guardar.
@@ -1376,7 +1381,9 @@
       if (chargeSaving || !chargeModal) return;
       chargeModal.classList.remove("open");
       chargeModal.setAttribute("aria-hidden", "true");
-      pendingCharge = null;
+      closeClientDropdown();
+      // El buscador de cliente regresa a su lugar en la factura
+      if (clientDropdownHome) clientDropdownHome.appendChild(clientDropdown);
     };
 
     const showChargeError = (message) => {
@@ -1386,23 +1393,11 @@
 
     const openChargeModal = () => {
       const rows = invoiceTable.querySelectorAll(".invoice-row");
-      resolveTypedClientSelection();
-      const selectedOption = clientSelect ? clientSelect.options[clientSelect.selectedIndex] : null;
-      const clienteId = selectedOption && selectedOption.value ? Number(selectedOption.value) : null;
-      const clienteNombre = clientManualInput ? clientManualInput.value.trim() : "";
-      const displayName = clienteId ? selectedOption.textContent.trim() : clienteNombre;
-      if (!clienteId && !clienteNombre) {
-        alert("Selecciona o escribe un cliente para crear el cobro personal.");
-        if (clientSearch) clientSearch.focus();
-        return;
+      // El mismo buscador de cliente de la factura se usa dentro del panel
+      if (clientDropdown) chargeClientSlot.appendChild(clientDropdown);
+      if (!rows.length && !chargeExtras.length) {
+        chargeExtras.push({ descripcion: "", cantidad: "1", precio: "" });
       }
-      pendingCharge = {
-        cliente_id: clienteId,
-        cliente_nombre: clienteNombre,
-        rtn: clientRtnInput ? clientRtnInput.value.trim() : "",
-      };
-
-      chargeModalClient.textContent = `Cliente: ${displayName}`;
       renderChargeItems();
       chargeModalDue.value = "";
       chargeModalNote.value = "";
@@ -1417,15 +1412,18 @@
       chargeModalView.hidden = true;
       chargeModal.classList.add("open");
       chargeModal.setAttribute("aria-hidden", "false");
-      if (rows.length || chargeExtras.length) {
-        chargeModalConfirm.focus();
-      } else {
-        addChargeExtra();
-      }
+      chargeModalConfirm.focus({ preventScroll: true });
     };
 
     const saveCharge = async () => {
-      if (!pendingCharge || chargeSaving) return;
+      if (chargeSaving) return;
+      resolveTypedClientSelection();
+      const clienteId = getSelectedClienteId();
+      const clienteNombre = clientManualInput ? clientManualInput.value.trim() : "";
+      if (!clienteId && !clienteNombre) {
+        showChargeError("Elige o escribe el cliente.");
+        return;
+      }
       const items = buildChargeItems();
       if (!items.length) {
         showChargeError("Escribe lo que vendiste y su precio.");
@@ -1440,7 +1438,9 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            ...pendingCharge,
+            cliente_id: clienteId,
+            cliente_nombre: clienteNombre,
+            rtn: clientRtnInput ? clientRtnInput.value.trim() : "",
             items,
             fecha_vencimiento: chargeModalDue.value || "",
             observaciones: chargeModalNote.value.trim(),
@@ -1453,7 +1453,6 @@
           chargeModalConfirm.textContent = "Guardar cobro";
           return;
         }
-        pendingCharge = null;
         resetSaleAfterCharge();
         chargeModalForm.hidden = true;
         chargeModalDone.hidden = false;
@@ -1479,6 +1478,7 @@
 
     if (savePersonalChargeButton && chargeModal) {
       savePersonalChargeButton.addEventListener("click", openChargeModal);
+      chargeShortcut.addEventListener("click", openChargeModal);
       chargeModalConfirm.addEventListener("click", saveCharge);
       chargeModalAdd.addEventListener("click", addChargeExtra);
       chargeModal.querySelectorAll("[data-charge-close]").forEach((btn) => btn.addEventListener("click", closeChargeModal));
@@ -1501,6 +1501,10 @@
     const initialPedidoId = urlParams.get("pedido_id");
     if (initialPedidoId) {
       loadSavedSale(initialPedidoId);
+    }
+    // "+ Nuevo cobro" abre el panel directamente: /facturacion?cobro=1
+    if (urlParams.get("cobro") && chargeModal) {
+      openChargeModal();
     }
   </script>
 {% endblock %}
