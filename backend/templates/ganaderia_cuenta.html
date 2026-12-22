@@ -8,14 +8,15 @@
     <div class="ganaderia-main">
       <header class="ganaderia-topbar">
         <button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button>
-        <div><small>CONFIGURACIÓN</small><h1>Mi cuenta</h1></div>
-        <a class="ganaderia-back" href="/ganaderia/dashboard">Volver al dashboard</a>
+        <div><small>{{ finca.nombre if finca is defined and finca else "CONFIGURACIÓN" }}</small><h1>{{ "Configuración" if finca is defined and finca else "Mi cuenta" }}</h1></div>
+        {% if finca is defined and finca %}<a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}">Volver a mi finca</a>{% else %}<a class="ganaderia-back" href="/ganaderia/dashboard">Volver al dashboard</a>{% endif %}
       </header>
       <main class="ganaderia-content">
         <section class="ganaderia-users-layout ganaderia-account-layout">
           <div class="ganaderia-user-list">
             <div class="ganaderia-panel-heading"><div><span>PERFIL</span><h2>{{ current.nombre_completo }}</h2></div></div>
             <div class="ganaderia-person-line"><span class="ganaderia-avatar">{{ current.nombre_completo[:1]|upper }}</span><div><strong>{{ current.email }}</strong><small>{{ "Superadministrador" if current.rol == "superadmin" else ("Veterinario" if current.rol == "veterinario" else "Productor") }}</small></div></div>
+            {% if finca is defined and finca %}<div class="ganaderia-person-line"><div><small>Finca</small><strong>{{ finca.nombre }}</strong><small>{{ finca.ubicacion or finca.direccion or "Ubicación pendiente" }}</small></div></div>{% endif %}
             <div class="ganaderia-person-line"><div><small>Último acceso</small><strong>{{ current.ultimo_acceso.strftime('%d/%m/%Y') if current.ultimo_acceso else "—" }}</strong></div></div>
           </div>
           <aside class="ganaderia-create-user">
@@ -30,6 +31,20 @@
               <button class="ganaderia-primary" type="submit">Guardar contraseña</button>
             </form>
           </aside>
+          {% if finca is defined and finca %}
+          <div class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading"><div><span>MI FINCA</span><h2>Datos de la finca</h2></div></div>
+            <section class="ganaderia-contact-card">
+              <div><span>Propietario</span><strong>{{ finca.propietario or "Pendiente" }}</strong></div>
+              <div><span>Teléfono</span><strong>{{ finca.telefono or "Pendiente" }}</strong></div>
+              <div><span>Ubicación</span><strong>{{ finca.ubicacion or "Pendiente" }}</strong></div>
+            </section>
+            <p class="ganaderia-access-help">Para cambiar estos datos, pídeselo a tu veterinario.</p>
+            <div class="ganaderia-panel-heading"><div><span>EQUIPO</span><h2>Veterinarios de la finca</h2></div></div>
+            {% for vet, vet_user in farm_vets %}<div class="ganaderia-person-line"><span class="ganaderia-avatar">{{ vet_user.nombre_completo[:1] }}</span><div><strong>{{ vet_user.nombre_completo }}</strong><small>{{ vet_user.email }}</small></div></div>{% else %}<div class="ganaderia-empty-inline">No hay veterinarios asignados.</div>{% endfor %}
+          </div>
+          {% endif %}
+          <div class="ganaderia-user-list ganaderia-session-card"><div class="ganaderia-panel-heading"><div><span>SESIÓN</span><h2>Salir de la aplicación</h2></div></div><a class="ganaderia-secondary" href="/logout">Cerrar sesión</a></div>
         </section>
       </main>
     </div>

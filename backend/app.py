@@ -3213,6 +3213,9 @@ def create_app():
             return redirect(url_for("login", portal="ganaderia"))
 
         farm_ids = ganaderia_accessible_farm_ids(current)
+        if current.rol == "finca" and farm_ids:
+            # El productor entra directo a su finca: ahí están sus animales.
+            return redirect(url_for("ganaderia_finca_detalle", finca_id=sorted(farm_ids)[0]))
         farms = (
             GanaderiaFinca.query.filter(GanaderiaFinca.id.in_(farm_ids))
             .order_by(GanaderiaFinca.nombre.asc())
@@ -5135,8 +5138,28 @@ def create_app():
                 except SQLAlchemyError:
                     db.session.rollback()
                     error = "No se pudo cambiar la contraseña. Intenta nuevamente."
+        own_farm = None
+        if current.rol == "finca":
+            own_ids = ganaderia_accessible_farm_ids(current)
+            own_farm = db.session.get(GanaderiaFinca, sorted(own_ids)[0]) if own_ids else None
+        extra = {}
+        if own_farm:
+            vet_ids = [
+                link.veterinario_id
+                for link in GanaderiaVeterinarioFinca.query.filter_by(finca_id=own_farm.id).all()
+            ]
+            farm_vets = (
+                db.session.query(GanaderiaVeterinario, GanaderiaUser)
+                .join(GanaderiaUser, GanaderiaUser.id == GanaderiaVeterinario.user_id)
+                .filter(GanaderiaVeterinario.id.in_(vet_ids))
+                .all()
+                if vet_ids
+                else []
+            )
+            extra = {"finca": own_farm, "ganaderia_section": "configuracion", "farm_vets": farm_vets}
         return render_template(
             "ganaderia_cuenta.html",
+            **extra,
             current=current,
             error=error,
             saved=request.args.get("saved") == "1",

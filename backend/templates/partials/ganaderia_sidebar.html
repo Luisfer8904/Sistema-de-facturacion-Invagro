@@ -4,11 +4,16 @@
     <span><strong>Invagro</strong><small>Portal de ganadería</small></span>
   </a>
   <nav id="ganaderia-navigation" aria-label="Navegación de ganadería">
+    {% set is_owner = session.get('ganaderia_rol') == 'finca' %}
+    {% if not is_owner %}
     <a class="{% if ganaderia_active == 'dashboard' %}active{% endif %}" href="/ganaderia/dashboard"><span>⌂</span> Dashboard</a>
-    <a class="{% if ganaderia_active == 'fincas' and finca is not defined %}active{% endif %}" href="/ganaderia/fincas"><span>▦</span> {{ "Mi finca" if session.get('ganaderia_rol') == 'finca' else "Fincas" }}</a>
+    <a class="{% if ganaderia_active == 'fincas' and finca is not defined %}active{% endif %}" href="/ganaderia/fincas"><span>▦</span> Fincas</a>
+    {% elif finca is not defined %}
+    <a href="/ganaderia/fincas"><span>▦</span> Mi finca</a>
+    {% endif %}
     {% if finca is defined %}
       <div class="ganaderia-farm-submenu">
-        <p><small>FINCA ACTUAL</small><strong>{{ finca.nombre }}</strong></p>
+        <p><small>{{ "MI FINCA" if is_owner else "FINCA ACTUAL" }}</small><strong>{{ finca.nombre }}</strong></p>
         <a class="{% if ganaderia_section == 'resumen' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}"><span>⌂</span> Resumen</a>
         <a class="{% if ganaderia_section == 'animales' and not request.path.endswith('/padrones') %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/animales"><span>◉</span> Animales</a>
         <a class="{% if request.path.endswith('/padrones') %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/padrones"><span>♂</span> Padrones</a>
@@ -22,7 +27,7 @@
     {% if session.get('ganaderia_rol') == 'superadmin' %}
       <a class="{% if ganaderia_active == 'usuarios' %}active{% endif %}" href="/ganaderia/usuarios"><span>♙</span> Usuarios</a>
     {% endif %}
-    <a class="{% if ganaderia_active == 'cuenta' %}active{% endif %}" href="/ganaderia/cuenta"><span>⚿</span> Mi cuenta</a>
+    <a class="{% if ganaderia_active == 'cuenta' %}active{% endif %}" href="/ganaderia/cuenta"><span>{{ "⚙&#xFE0E;"|safe if is_owner else "⚿" }}</span> {{ "Configuración" if is_owner else "Mi cuenta" }}</a>
   </nav>
   <a class="ganaderia-logout" href="/logout">Cerrar sesión</a>
 </aside>
