@@ -2459,6 +2459,13 @@ def create_app():
                 or not session.get("ganaderia_user_id")
             ):
                 return redirect(url_for("login", portal="ganaderia"))
+            # El tipo de usuario puede cambiar desde Usuarios: se lee siempre
+            # de la base para que el cambio aplique sin volver a entrar.
+            user = db.session.get(GanaderiaUser, session.get("ganaderia_user_id"))
+            if not user or not user.activo:
+                session.clear()
+                return redirect(url_for("login", portal="ganaderia"))
+            session["ganaderia_rol"] = user.rol
             return view_func(*args, **kwargs)
 
         return wrapper
@@ -3420,6 +3427,11 @@ def create_app():
         owner_farm_ids = {}
         for link in GanaderiaFincaUsuario.query.all():
             owner_farm_ids.setdefault(link.user_id, []).append(link.finca_id)
+        vet_user_by_profile = {profile.id: profile.user_id for profile in veterinarian_profiles.values()}
+        for link in GanaderiaVeterinarioFinca.query.all():
+            vet_user = vet_user_by_profile.get(link.veterinario_id)
+            if vet_user:
+                owner_farm_ids.setdefault(vet_user, []).append(link.finca_id)
         all_farms = GanaderiaFinca.query.order_by(GanaderiaFinca.nombre.asc()).all()
         return render_template(
             "ganaderia_usuarios.html",
@@ -3794,6 +3806,72 @@ def create_app():
             db.session.rollback()
             return redirect(url_for("ganaderia_usuarios", error="No se pudieron guardar las fincas."))
         return redirect(url_for("ganaderia_usuarios", farms_saved=user.nombre_completo))
+
+    @app.post("/ganaderia/usuarios/<int:user_id>/administrar")
+    @ganaderia_superadmin_required
+    def ganaderia_usuario_administrar(user_id):
+        """Cambia nombre, tipo de usuario y fincas de un usuario del portal."""
+        user = GanaderiaUser.query.get_or_404(user_id)
+        name = request.form.get("nombre_completo", "").strip()
+        role = request.form.get("rol", user.rol).strip().lower()
+        selected = {int(value) for value in request.form.getlist("finca_ids") if value.isdigit()}
+        valid = (
+            {row[0] for row in db.session.query(GanaderiaFinca.id).filter(GanaderiaFinca.id.in_(selected)).all()}
+            if selected
+            else set()
+        )
+        back = lambda **kw: redirect(url_for("ganaderia_usuarios", **kw))
+        if not name:
+            return back(error="El nombre no puede quedar vacío.")
+        if role not in {"finca", "veterinario", "superadmin"}:
+            return back(error="Selecciona un tipo de usuario válido.")
+        if user.id == session.get("ganaderia_user_id") and role != user.rol:
+            return back(error="No puedes cambiar tu propio tipo de usuario.")
+        if user.rol == "superadmin" and role != "superadmin":
+            others = GanaderiaUser.query.filter(
+                GanaderiaUser.rol == "superadmin",
+                GanaderiaUser.activo.is_(True),
+                GanaderiaUser.id != user.id,
+            ).count()
+            if not others:
+                return back(error="Debe quedar al menos un superadmin activo.")
+        if role == "finca" and len(valid) != 1:
+            return back(error="Un usuario de finca necesita una sola finca.")
+        try:
+            user.nombre_completo = name
+            user.rol = role
+            owner_links = GanaderiaFincaUsuario.query.filter_by(user_id=user.id).all()
+            keep_owner = valid if role == "finca" else set()
+            for link in owner_links:
+                if link.finca_id not in keep_owner:
+                    db.session.delete(link)
+            for farm_id in keep_owner - {link.finca_id for link in owner_links}:
+                db.session.add(GanaderiaFincaUsuario(user_id=user.id, finca_id=farm_id, fecha_asignacion=datetime.utcnow()))
+            profile = GanaderiaVeterinario.query.filter_by(user_id=user.id).first()
+            if role == "veterinario" and not profile:
+                profile = GanaderiaVeterinario(user_id=user.id, fecha_registro=datetime.utcnow())
+                db.session.add(profile)
+                db.session.flush()
+            if profile:
+                keep_vet = valid if role == "veterinario" else set()
+                vet_links = GanaderiaVeterinarioFinca.query.filter_by(veterinario_id=profile.id).all()
+                for link in vet_links:
+                    if link.finca_id not in keep_vet:
+                        db.session.delete(link)
+                for farm_id in keep_vet - {link.finca_id for link in vet_links}:
+                    db.session.add(
+                        GanaderiaVeterinarioFinca(
+                            veterinario_id=profile.id,
+                            finca_id=farm_id,
+                            es_responsable=False,
+                            fecha_asignacion=datetime.utcnow(),
+                        )
+                    )
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return back(error="No se pudieron guardar los cambios.")
+        return back(farms_saved=user.nombre_completo)
 
     @app.post("/ganaderia/fincas/<int:finca_id>/veterinarios")
     @ganaderia_superadmin_required

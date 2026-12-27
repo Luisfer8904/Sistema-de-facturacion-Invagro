@@ -25,11 +25,11 @@
               {% for item in users %}
                 <article class="ganaderia-user-row{% if not item.activo %} inactive{% endif %}">
                   <div class="ganaderia-avatar">{{ item.nombre_completo[:1]|upper }}</div>
-                  <div><strong>{{ item.nombre_completo }}</strong><span>{{ item.email }}{% if veterinarian_profiles.get(item.id) and veterinarian_profiles[item.id].numero_colegiado %} · Colegiado {{ veterinarian_profiles[item.id].numero_colegiado }}{% endif %}</span>{% if item.rol == "finca" %}<span class="ganaderia-user-farms">{% set owned = owner_farm_ids.get(item.id, []) %}{% if owned %}Finca: {{ farm_names.get(owned[0], "Finca") }}{% else %}Sin finca asignada{% endif %}</span>{% endif %}</div>
+                  <div><strong>{{ item.nombre_completo }}</strong><span>{{ item.email }}{% if veterinarian_profiles.get(item.id) and veterinarian_profiles[item.id].numero_colegiado %} · Colegiado {{ veterinarian_profiles[item.id].numero_colegiado }}{% endif %}</span>{% set owned = owner_farm_ids.get(item.id, []) %}{% if item.rol == "finca" %}<span class="ganaderia-user-farms">{% if owned %}Finca: {{ farm_names.get(owned[0], "Finca") }}{% else %}Sin finca asignada{% endif %}</span>{% elif item.rol == "veterinario" %}<span class="ganaderia-user-farms">{% if owned %}Fincas: {% for fid in owned|unique|sort %}{{ farm_names.get(fid, "Finca") }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Sin fincas asignadas{% endif %}</span>{% endif %}</div>
                   <span class="ganaderia-role">{{ "Superadmin" if item.rol == "superadmin" else ("Veterinario" if item.rol == "veterinario" else "Finca") }}</span>
                   <span class="ganaderia-status {{ 'active' if item.activo else 'inactive' }}">{{ "Activo" if item.activo else "Inactivo" }}</span>
                   <div class="ganaderia-user-actions">
-                    {% if item.rol == "finca" %}<button type="button" class="ganaderia-text-button neutral" data-user-id="{{ item.id }}" data-user-name="{{ item.nombre_completo }}" data-farms="{{ owner_farm_ids.get(item.id, [])|join(',') }}" onclick="openOwnerFarms(this)">Cambiar finca</button>{% endif %}
+                    <button type="button" class="ganaderia-text-button neutral" data-user-id="{{ item.id }}" data-user-name="{{ item.nombre_completo }}" data-role="{{ item.rol }}" data-self="{{ '1' if item.id == current_user_id else '' }}" data-farms="{{ owned|unique|join(',') }}" onclick="openManageUser(this)">Administrar</button>
                     <button type="button" class="ganaderia-text-button neutral" data-user-id="{{ item.id }}" data-user-name="{{ item.nombre_completo }}" onclick="openPasswordReset(this)">Cambiar contraseña</button>
                     {% if item.id != current_user_id and item.rol != "superadmin" %}
                       <form method="post" action="/ganaderia/usuarios/{{ item.id }}/estado">
@@ -83,29 +83,64 @@
       <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('passwordResetDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar contraseña</button></div>
     </form>
   </dialog>
-  <dialog class="ganaderia-modal" id="ownerFarmsDialog">
-    <div class="ganaderia-modal-header"><div><span>PROPIETARIO</span><h2 id="ownerFarmsTitle">Fincas</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('ownerFarmsDialog').close()">×</button></div>
-    <form class="ganaderia-animal-modal-form" id="ownerFarmsForm" method="post">
-      <label class="ganaderia-full-field">Finca del propietario (solo una)
-        <select name="finca_ids" required>
+  <dialog class="ganaderia-modal" id="manageUserDialog">
+    <div class="ganaderia-modal-header"><div><span>ADMINISTRAR USUARIO</span><h2 id="manageUserTitle">Usuario</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('manageUserDialog').close()">×</button></div>
+    <form class="ganaderia-animal-modal-form" id="manageUserForm" method="post">
+      <label class="ganaderia-full-field">Nombre completo<input type="text" name="nombre_completo" required /></label>
+      <label class="ganaderia-full-field">Tipo de usuario
+        <select name="rol" id="manageUserRole">
+          <option value="finca">Usuario de finca (propietario)</option>
+          <option value="veterinario">Veterinario</option>
+          <option value="superadmin">Superadmin</option>
+        </select>
+      </label>
+      <p class="ganaderia-access-help" id="manageUserSelfNote" hidden>No puedes cambiar tu propio tipo de usuario.</p>
+      <label class="ganaderia-full-field" id="manageOwnerFarm">Su finca (solo una)
+        <select name="finca_ids">
+          <option value="">Selecciona su finca</option>
           {% for finca in all_farms %}<option value="{{ finca.id }}">{{ finca.nombre }}{% if not finca.activa %} (inactiva){% endif %}</option>{% endfor %}
         </select>
       </label>
-      <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('ownerFarmsDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar finca</button></div>
+      <fieldset class="ganaderia-full-field ganaderia-checklist" id="manageVetFarms">
+        <legend>Fincas que atiende</legend>
+        {% for finca in all_farms %}<label><input type="checkbox" name="finca_ids" value="{{ finca.id }}" /> {{ finca.nombre }}{% if not finca.activa %} (inactiva){% endif %}</label>{% else %}<p>No hay fincas registradas.</p>{% endfor %}
+      </fieldset>
+      <p class="ganaderia-access-help" id="manageAdminNote">El superadmin ve todas las fincas.</p>
+      <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('manageUserDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar cambios</button></div>
     </form>
   </dialog>
   <script>
-    function openOwnerFarms(button) {
-      const dialog = document.getElementById("ownerFarmsDialog");
-      const form = document.getElementById("ownerFarmsForm");
-      const owned = (button.dataset.farms || "").split(",").filter(Boolean);
-      document.getElementById("ownerFarmsTitle").textContent = "Finca de " + button.dataset.userName;
-      form.action = "/ganaderia/usuarios/" + button.dataset.userId + "/fincas";
-      const select = form.querySelector("select[name=finca_ids]");
-      if (owned.length) { select.value = owned[0]; }
+    function manageUserRoleChanged() {
+      const role = document.getElementById("manageUserRole").value;
+      const owner = document.getElementById("manageOwnerFarm");
+      const vet = document.getElementById("manageVetFarms");
+      owner.hidden = role !== "finca";
+      vet.hidden = role !== "veterinario";
+      document.getElementById("manageAdminNote").hidden = role !== "superadmin";
+      owner.querySelector("select").disabled = owner.hidden;
+      owner.querySelector("select").required = !owner.hidden;
+      vet.querySelectorAll("input").forEach((box) => { box.disabled = vet.hidden; });
+    }
+    document.getElementById("manageUserRole").addEventListener("change", manageUserRoleChanged);
+    function openManageUser(button) {
+      const dialog = document.getElementById("manageUserDialog");
+      const form = document.getElementById("manageUserForm");
+      const farms = (button.dataset.farms || "").split(",").filter(Boolean);
+      form.reset();
+      form.action = "/ganaderia/usuarios/" + button.dataset.userId + "/administrar";
+      document.getElementById("manageUserTitle").textContent = button.dataset.userName;
+      form.nombre_completo.value = button.dataset.userName;
+      const role = document.getElementById("manageUserRole");
+      role.value = button.dataset.role;
+      role.disabled = !!button.dataset.self;
+      document.getElementById("manageUserSelfNote").hidden = !button.dataset.self;
+      form.querySelector("#manageOwnerFarm select").value = farms[0] || "";
+      form.querySelectorAll("#manageVetFarms input").forEach((box) => { box.checked = farms.includes(box.value); });
+      manageUserRoleChanged();
       dialog.showModal();
     }
-    document.getElementById("ownerFarmsDialog").addEventListener("click", function (event) { if (event.target === this) this.close(); });
+    document.getElementById("manageUserDialog").addEventListener("submit", function () { document.getElementById("manageUserRole").disabled = false; });
+    document.getElementById("manageUserDialog").addEventListener("click", function (event) { if (event.target === this) this.close(); });
     function openPasswordReset(button) {
       const dialog = document.getElementById("passwordResetDialog");
       document.getElementById("passwordResetTitle").textContent = "Contraseña de " + button.dataset.userName;
