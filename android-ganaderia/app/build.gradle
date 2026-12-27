@@ -1,0 +1,24 @@
+plugins { id "com.android.application" }
+android {
+    namespace "com.invagro.ganaderia"
+    compileSdk 36
+    defaultConfig {
+        applicationId "com.invagro.ganaderia"
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName "1.0"
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("INVAGRO_KEYSTORE") ?: "invagro-release.jks")
+            storePassword System.getenv("INVAGRO_KEYSTORE_PASS")
+            keyAlias "invagro"
+            keyPassword System.getenv("INVAGRO_KEYSTORE_PASS")
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.release }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
