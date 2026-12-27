@@ -247,6 +247,22 @@ class GanaderiaAnimal(db.Model):
         return self.ficha.peso_nacimiento if self.ficha else None
 
 
+class GanaderiaEmpleadoPermiso(db.Model):
+    """Lo que un empleado de finca puede registrar; lo asigna el propietario."""
+
+    __tablename__ = "inva_ganaderia_empleado_permisos"
+    __table_args__ = {"extend_existing": True}
+
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inva_ganaderia_usuarios.id"),
+        primary_key=True,
+    )
+    permisos = db.Column(db.String(400), nullable=False, default="")
+    creado_por_user_id = db.Column(db.Integer, db.ForeignKey("inva_ganaderia_usuarios.id"))
+    fecha_actualizacion = db.Column(db.DateTime)
+
+
 class GanaderiaAnimalFicha(db.Model):
     """Datos adicionales del animal: tipo, origen y peso al nacer.
 

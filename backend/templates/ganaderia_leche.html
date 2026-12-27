@@ -16,7 +16,7 @@
           <nav class="ganaderia-animal-tabs" aria-label="Periodo">
             {% for value, label in periods.items() %}<a class="{% if value == period %}active{% endif %}" {% if value == period %}aria-current="true"{% endif %} href="/ganaderia/fincas/{{ finca.id }}/leche?periodo={{ value }}{% if selected_lot %}&amp;lote={{ selected_lot.id }}{% endif %}">{{ label }}</a>{% endfor %}
           </nav>
-          <a class="ganaderia-primary ganaderia-link-button" href="/ganaderia/fincas/{{ finca.id }}/leche/registrar">+ Anotar leche</a>
+          {% if can_do("leche") %}<a class="ganaderia-primary ganaderia-link-button" href="/ganaderia/fincas/{{ finca.id }}/leche/registrar">+ Anotar leche</a>{% endif %}
         </div>
         {% if lots %}
         <nav class="ganaderia-animal-tabs ganaderia-brand-tabs" aria-label="Lote"><span>Lote</span>

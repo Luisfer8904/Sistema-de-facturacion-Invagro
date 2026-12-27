@@ -48,6 +48,7 @@ from reportlab.platypus import (
 )
 
 from models import (
+    GanaderiaEmpleadoPermiso,
     AbonoCobroPersonal,
     AbonoFactura,
     AbonoPrestamoPersonal,
@@ -2490,6 +2491,57 @@ def create_app():
 
         return wrapper
 
+    def ganaderia_employee_permissions(user):
+        """Permisos de un empleado; para los demas tipos devuelve None (sin limite)."""
+        if not user or user.rol != "empleado":
+            return None
+        record = db.session.get(GanaderiaEmpleadoPermiso, user.id)
+        if not record or not record.permisos:
+            return set()
+        return {key for key in record.permisos.split(",") if key in GANADERIA_EMPLOYEE_PERMISSION_KEYS}
+
+    def ganaderia_user_can(user, permission):
+        allowed = ganaderia_employee_permissions(user)
+        return True if allowed is None else permission in allowed
+
+    @app.context_processor
+    def _inject_ganaderia_permissions():
+        if session.get("portal_target") != "ganaderia" or not session.get("ganaderia_user_id"):
+            return {}
+        user = db.session.get(GanaderiaUser, session.get("ganaderia_user_id"))
+        allowed = ganaderia_employee_permissions(user)
+        activity_keys = GANADERIA_EMPLOYEE_PERMISSION_KEYS - {"leche", "animales", "mover"}
+        return {
+            "can_do": (lambda key: True) if allowed is None else (lambda key: key in allowed),
+            "is_employee": allowed is not None,
+            "can_register_activity": True if allowed is None else bool(allowed & activity_keys),
+        }
+
+    @app.before_request
+    def _limit_ganaderia_employees():
+        """Un empleado solo guarda lo que su propietario le permitio."""
+        if request.method != "POST" or not request.path.startswith("/ganaderia/"):
+            return None
+        if session.get("portal_target") != "ganaderia" or not session.get("ganaderia_user_id"):
+            return None
+        user = db.session.get(GanaderiaUser, session.get("ganaderia_user_id"))
+        allowed = ganaderia_employee_permissions(user)
+        if allowed is None:
+            return None
+        endpoint = request.endpoint or ""
+        if endpoint in {"ganaderia_cuenta", "ganaderia_eliminar_actividad"}:
+            return None
+        if endpoint == "ganaderia_actividades":
+            if request.form.get("tipo", "").strip().lower() in allowed - {"leche", "animales", "mover"}:
+                return None
+        elif endpoint == "ganaderia_registrar_leche" and "leche" in allowed:
+            return None
+        elif endpoint == "ganaderia_animales" and "animales" in allowed:
+            return None
+        elif endpoint == "ganaderia_mover_animal" and "mover" in allowed:
+            return None
+        abort(403)
+
     def ganaderia_current_user():
         user_id = session.get("ganaderia_user_id")
         return GanaderiaUser.query.get(user_id) if user_id else None
@@ -2730,6 +2782,25 @@ def create_app():
         return result
 
     GANADERIA_OPERATOR_ROLES = {"superadmin", "veterinario"}
+    # Lo que el propietario puede dejar hacer a un empleado de su finca.
+    GANADERIA_EMPLOYEE_PERMISSIONS = [
+        ("leche", "Anotar producción de leche"),
+        ("pesaje", "Pesajes"),
+        ("monta", "Montas"),
+        ("parto", "Partos"),
+        ("inseminacion", "Inseminaciones"),
+        ("vacunacion", "Vacunaciones"),
+        ("desparasitacion", "Desparasitaciones"),
+        ("tratamiento", "Tratamientos"),
+        ("secado", "Secados"),
+        ("destete", "Destetes"),
+        ("identificacion", "Identificación"),
+        ("manejo", "Manejo general"),
+        ("animales", "Registrar animales nuevos"),
+        ("mover", "Mover animales de lote"),
+    ]
+    GANADERIA_EMPLOYEE_PERMISSION_KEYS = {key for key, _ in GANADERIA_EMPLOYEE_PERMISSIONS}
+    GANADERIA_EMPLOYEE_DEFAULT = {"leche", "pesaje", "monta"}
 
     def ganaderia_today():
         """Fecha local de Honduras (el servidor trabaja en UTC)."""
@@ -3220,7 +3291,7 @@ def create_app():
             return redirect(url_for("login", portal="ganaderia"))
 
         farm_ids = ganaderia_accessible_farm_ids(current)
-        if current.rol == "finca" and farm_ids:
+        if current.rol in {"finca", "empleado"} and farm_ids:
             # El productor entra directo a su finca: ahí están sus animales.
             return redirect(url_for("ganaderia_finca_detalle", finca_id=sorted(farm_ids)[0]))
         farms = (
@@ -3289,7 +3360,7 @@ def create_app():
 
         farms_by_id = {farm.id: farm for farm in farms}
         overview = None
-        if current.rol == "finca" and farms:
+        if current.rol in {"finca", "empleado"} and farms:
             overview = ganaderia_farm_overview(farms[0], today)
         activity_animal_ids = {
             activity.animal_id
@@ -3466,7 +3537,7 @@ def create_app():
     @ganaderia_login_required
     def ganaderia_fincas():
         current = ganaderia_current_user()
-        if current and current.rol == "finca" and request.method == "GET":
+        if current and current.rol in {"finca", "empleado"} and request.method == "GET":
             own_ids = ganaderia_accessible_farm_ids(current)
             if own_ids:
                 return redirect(url_for("ganaderia_finca_detalle", finca_id=sorted(own_ids)[0]))
@@ -3823,7 +3894,7 @@ def create_app():
         back = lambda **kw: redirect(url_for("ganaderia_usuarios", **kw))
         if not name:
             return back(error="El nombre no puede quedar vacío.")
-        if role not in {"finca", "veterinario", "superadmin"}:
+        if role not in {"finca", "empleado", "veterinario", "superadmin"}:
             return back(error="Selecciona un tipo de usuario válido.")
         if user.id == session.get("ganaderia_user_id") and role != user.rol:
             return back(error="No puedes cambiar tu propio tipo de usuario.")
@@ -3835,13 +3906,15 @@ def create_app():
             ).count()
             if not others:
                 return back(error="Debe quedar al menos un superadmin activo.")
-        if role == "finca" and len(valid) != 1:
-            return back(error="Un usuario de finca necesita una sola finca.")
+        if role in {"finca", "empleado"} and len(valid) != 1:
+            return back(error="Un usuario de finca o empleado necesita una sola finca.")
         try:
             user.nombre_completo = name
             user.rol = role
             owner_links = GanaderiaFincaUsuario.query.filter_by(user_id=user.id).all()
-            keep_owner = valid if role == "finca" else set()
+            keep_owner = valid if role in {"finca", "empleado"} else set()
+            if role == "empleado" and not db.session.get(GanaderiaEmpleadoPermiso, user.id):
+                ganaderia_save_employee_permissions(user, GANADERIA_EMPLOYEE_DEFAULT, session.get("ganaderia_user_id"))
             for link in owner_links:
                 if link.finca_id not in keep_owner:
                     db.session.delete(link)
@@ -5235,7 +5308,7 @@ def create_app():
                     db.session.rollback()
                     error = "No se pudo cambiar la contraseña. Intenta nuevamente."
         own_farm = None
-        if current.rol == "finca":
+        if current.rol in {"finca", "empleado"}:
             own_ids = ganaderia_accessible_farm_ids(current)
             own_farm = db.session.get(GanaderiaFinca, sorted(own_ids)[0]) if own_ids else None
         extra = {}
@@ -5253,6 +5326,18 @@ def create_app():
                 else []
             )
             extra = {"finca": own_farm, "ganaderia_section": "configuracion", "farm_vets": farm_vets}
+            if current.rol == "finca":
+                extra["employees"] = ganaderia_farm_employees(own_farm.id)
+                extra["employee_permissions"] = GANADERIA_EMPLOYEE_PERMISSIONS
+                extra["employee_default"] = GANADERIA_EMPLOYEE_DEFAULT
+                extra["employee_saved"] = request.args.get("empleado")
+                extra["employee_error"] = request.args.get("empleado_error")
+            elif current.rol == "empleado":
+                labels = dict(GANADERIA_EMPLOYEE_PERMISSIONS)
+                extra["my_permissions"] = [
+                    labels[key] for key, _ in GANADERIA_EMPLOYEE_PERMISSIONS
+                    if key in (ganaderia_employee_permissions(current) or set())
+                ]
         return render_template(
             "ganaderia_cuenta.html",
             **extra,
@@ -5260,6 +5345,121 @@ def create_app():
             error=error,
             saved=request.args.get("saved") == "1",
         )
+
+    def ganaderia_farm_employees(finca_id):
+        """Empleados de una finca con sus permisos, para Configuracion."""
+        user_ids = [link.user_id for link in GanaderiaFincaUsuario.query.filter_by(finca_id=finca_id).all()]
+        if not user_ids:
+            return []
+        users = (
+            GanaderiaUser.query.filter(GanaderiaUser.id.in_(user_ids), GanaderiaUser.rol == "empleado")
+            .order_by(GanaderiaUser.activo.desc(), GanaderiaUser.nombre_completo.asc())
+            .all()
+        )
+        return [{"user": user, "permisos": ganaderia_employee_permissions(user)} for user in users]
+
+    def ganaderia_save_employee_permissions(user, keys, author_id):
+        record = db.session.get(GanaderiaEmpleadoPermiso, user.id)
+        if not record:
+            record = GanaderiaEmpleadoPermiso(user_id=user.id)
+            db.session.add(record)
+        record.permisos = ",".join(key for key, _ in GANADERIA_EMPLOYEE_PERMISSIONS if key in keys)
+        record.creado_por_user_id = record.creado_por_user_id or author_id
+        record.fecha_actualizacion = datetime.utcnow()
+
+    def ganaderia_owned_employee_or_403(current, user_id):
+        """El propietario solo administra empleados de su propia finca."""
+        if current.rol not in {"finca", "superadmin"}:
+            abort(403)
+        employee = GanaderiaUser.query.get_or_404(user_id)
+        if employee.rol != "empleado":
+            abort(404)
+        if current.rol == "finca":
+            own = set(ganaderia_accessible_farm_ids(current))
+            theirs = {link.finca_id for link in GanaderiaFincaUsuario.query.filter_by(user_id=employee.id).all()}
+            if not own & theirs:
+                abort(403)
+        return employee
+
+    @app.post("/ganaderia/empleados")
+    @ganaderia_login_required
+    def ganaderia_crear_empleado():
+        current = ganaderia_current_user()
+        if current.rol != "finca":
+            abort(403)
+        own_ids = sorted(ganaderia_accessible_farm_ids(current))
+        back = lambda **kw: redirect(url_for("ganaderia_cuenta", **kw) + "#empleados")
+        if not own_ids:
+            return back(empleado_error="Tu usuario no tiene finca asignada.")
+        name = request.form.get("nombre_completo", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        keys = set(request.form.getlist("permisos")) & GANADERIA_EMPLOYEE_PERMISSION_KEYS
+        if not name or not email or "@" not in email:
+            return back(empleado_error="Escribe el nombre y un correo válido del empleado.")
+        if len(password) < 8 or password != request.form.get("password2", ""):
+            return back(empleado_error="La contraseña debe tener al menos 8 caracteres y coincidir.")
+        if GanaderiaUser.query.filter(func.lower(GanaderiaUser.email) == email).first():
+            return back(empleado_error="Ya existe un usuario con ese correo.")
+        if not keys:
+            return back(empleado_error="Marca al menos una cosa que el empleado pueda registrar.")
+        try:
+            employee = GanaderiaUser(
+                email=email,
+                password=generate_password_hash(password),
+                nombre_completo=name,
+                rol="empleado",
+                activo=True,
+                fecha_creacion=datetime.utcnow(),
+            )
+            db.session.add(employee)
+            db.session.flush()
+            db.session.add(GanaderiaFincaUsuario(user_id=employee.id, finca_id=own_ids[0], fecha_asignacion=datetime.utcnow()))
+            ganaderia_save_employee_permissions(employee, keys, current.id)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return back(empleado_error="No se pudo crear el empleado. Intenta nuevamente.")
+        return back(empleado=name)
+
+    @app.post("/ganaderia/empleados/<int:user_id>")
+    @ganaderia_login_required
+    def ganaderia_editar_empleado(user_id):
+        current = ganaderia_current_user()
+        employee = ganaderia_owned_employee_or_403(current, user_id)
+        target = "ganaderia_cuenta" if current.rol == "finca" else "ganaderia_usuarios"
+        back = lambda **kw: redirect(url_for(target, **kw) + ("#empleados" if target == "ganaderia_cuenta" else ""))
+        name = request.form.get("nombre_completo", "").strip()
+        keys = set(request.form.getlist("permisos")) & GANADERIA_EMPLOYEE_PERMISSION_KEYS
+        password = request.form.get("password", "")
+        if not name:
+            return back(empleado_error="El nombre no puede quedar vacío.")
+        if not keys:
+            return back(empleado_error="Marca al menos una cosa que el empleado pueda registrar.")
+        if password and (len(password) < 8 or password != request.form.get("password2", "")):
+            return back(empleado_error="La nueva contraseña debe tener al menos 8 caracteres y coincidir.")
+        try:
+            employee.nombre_completo = name
+            if password:
+                employee.password = generate_password_hash(password)
+            ganaderia_save_employee_permissions(employee, keys, current.id)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return back(empleado_error="No se pudieron guardar los cambios.")
+        return back(empleado=name)
+
+    @app.post("/ganaderia/empleados/<int:user_id>/estado")
+    @ganaderia_login_required
+    def ganaderia_estado_empleado(user_id):
+        current = ganaderia_current_user()
+        employee = ganaderia_owned_employee_or_403(current, user_id)
+        try:
+            employee.activo = not employee.activo
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+        return redirect(url_for("ganaderia_cuenta", empleado=employee.nombre_completo) + "#empleados")
 
     @app.post("/ganaderia/usuarios/<int:user_id>/clave")
     @ganaderia_superadmin_required

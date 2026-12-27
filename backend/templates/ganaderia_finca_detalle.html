@@ -10,7 +10,7 @@
       <header class="ganaderia-topbar">
         <button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button>
         <div><small>FINCA</small><h1>{{ finca.nombre }}</h1></div>
-        {% if current.rol == "finca" %}<a class="ganaderia-settings-link" href="/ganaderia/cuenta" aria-label="Configuración" title="Configuración"><span aria-hidden="true">⚙&#xFE0E;</span></a>{% else %}<a class="ganaderia-back" href="/ganaderia/fincas">Volver a fincas</a>{% endif %}
+        {% if current.rol in ["finca", "empleado"] %}<a class="ganaderia-settings-link" href="/ganaderia/cuenta" aria-label="Configuración" title="Configuración"><span aria-hidden="true">⚙&#xFE0E;</span></a>{% else %}<a class="ganaderia-back" href="/ganaderia/fincas">Volver a fincas</a>{% endif %}
       </header>
       <main class="ganaderia-content">
         {% if created %}<div class="ganaderia-success">Finca registrada correctamente.</div>{% endif %}
@@ -18,11 +18,12 @@
         {% if edited %}<div class="ganaderia-success">Datos de la finca actualizados.</div>{% endif %}
         {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
         <section class="ganaderia-farm-header">
-          <div><span class="ganaderia-eyebrow">{{ "MI FINCA" if current.rol == "finca" else "EXPEDIENTE DE FINCA" }}</span><h2>{{ finca.nombre }}</h2><p>{{ finca.ubicacion or finca.direccion or "Ubicación pendiente" }} · {{ today.strftime('%d/%m/%Y') }}</p></div>
-          <div class="ganaderia-farm-header-actions{% if current.rol == 'finca' %} ganaderia-owner-actions{% endif %}">
-            {% if current.rol == "finca" %}
-              <a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/animales?new=1">+ Nuevo animal</a>
-              <a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/actividades#registrar">+ Registrar actividad</a>
+          <div><span class="ganaderia-eyebrow">{{ "MI FINCA" if current.rol in ["finca", "empleado"] else "EXPEDIENTE DE FINCA" }}</span><h2>{{ finca.nombre }}</h2><p>{{ finca.ubicacion or finca.direccion or "Ubicación pendiente" }} · {{ today.strftime('%d/%m/%Y') }}</p></div>
+          <div class="ganaderia-farm-header-actions{% if current.rol in ['finca', 'empleado'] %} ganaderia-owner-actions{% endif %}">
+            {% if current.rol in ["finca", "empleado"] %}
+              {% if can_do("animales") %}<a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/animales?new=1">+ Nuevo animal</a>{% endif %}
+              {% if can_register_activity %}<a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/actividades#registrar">+ Registrar actividad</a>{% endif %}
+              {% if is_employee and can_do("leche") %}<a class="ganaderia-primary" href="/ganaderia/fincas/{{ finca.id }}/leche/registrar">+ Anotar leche</a>{% endif %}
             {% else %}
             <span class="ganaderia-status {{ 'active' if finca.activa else 'inactive' }}">{{ "Activa" if finca.activa else "Inactiva" }}</span>
             {% endif %}
@@ -133,14 +134,14 @@
             </div>
           </article>
         </section>
-        {% if current.rol != "finca" %}
+        {% if current.rol not in ["finca", "empleado"] %}
         <section class="ganaderia-contact-card">
           <div><span>Propietario</span><strong>{{ finca.propietario or "Pendiente" }}</strong></div>
           <div><span>Teléfono</span><strong>{{ finca.telefono or "Pendiente" }}</strong></div>
           <div><span>Ubicación</span><strong>{{ finca.ubicacion or "Pendiente" }}</strong></div>
         </section>
         {% endif %}
-        {% if current.rol != "finca" %}
+        {% if current.rol not in ["finca", "empleado"] %}
         <section class="ganaderia-farm-management">
           <div class="ganaderia-user-list">
             <div class="ganaderia-panel-heading"><div><span>EQUIPO</span><h2>Veterinarios asignados</h2></div><strong>{{ veterinarians|length }}</strong></div>

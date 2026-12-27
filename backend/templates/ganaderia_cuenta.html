@@ -44,9 +44,72 @@
             {% for vet, vet_user in farm_vets %}<div class="ganaderia-person-line"><span class="ganaderia-avatar">{{ vet_user.nombre_completo[:1] }}</span><div><strong>{{ vet_user.nombre_completo }}</strong><small>{{ vet_user.email }}</small></div></div>{% else %}<div class="ganaderia-empty-inline">No hay veterinarios asignados.</div>{% endfor %}
           </div>
           {% endif %}
+          {% if my_permissions is defined %}
+          <div class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading"><div><span>EMPLEADO</span><h2>Lo que puedes registrar</h2></div></div>
+            <div class="ganaderia-permission-tags">{% for label in my_permissions %}<span>{{ label }}</span>{% else %}<p>Tu propietario todavía no te ha dado permisos.</p>{% endfor %}</div>
+            <p class="ganaderia-access-help">Si necesitas registrar algo más, pídeselo al propietario de la finca.</p>
+          </div>
+          {% endif %}
+          {% if employees is defined %}
+          <div class="ganaderia-user-list" id="empleados">
+            <div class="ganaderia-panel-heading"><div><span>EQUIPO DE LA FINCA</span><h2>Empleados</h2></div><strong>{{ employees|length }}</strong></div>
+            {% if employee_saved %}<div class="ganaderia-success">Listo: {{ employee_saved }} quedó guardado.</div>{% endif %}
+            {% if employee_error %}<div class="form-error">{{ employee_error }}</div>{% endif %}
+            {% set labels = dict(employee_permissions) %}
+            {% for row in employees %}{% set e = row.user %}
+              <div class="ganaderia-employee-line{% if not e.activo %} inactive{% endif %}">
+                <span class="ganaderia-avatar">{{ e.nombre_completo[:1]|upper }}</span>
+                <div><strong>{{ e.nombre_completo }}{% if not e.activo %} · Inactivo{% endif %}</strong><small>{{ e.email }}</small>
+                  <div class="ganaderia-permission-tags">{% for key, label in employee_permissions %}{% if key in row.permisos %}<span>{{ label }}</span>{% endif %}{% endfor %}</div></div>
+                <div class="ganaderia-employee-actions">
+                  <button type="button" class="ganaderia-text-button neutral" data-id="{{ e.id }}" data-name="{{ e.nombre_completo }}" data-perms="{{ row.permisos|join(',') }}" onclick="openEmployee(this)">Editar</button>
+                  <form method="post" action="/ganaderia/empleados/{{ e.id }}/estado"><button class="ganaderia-text-button" type="submit">{{ "Desactivar" if e.activo else "Activar" }}</button></form>
+                </div>
+              </div>
+            {% else %}<div class="ganaderia-empty-inline">Todavía no tienes empleados. Agrega uno y elige qué puede registrar.</div>{% endfor %}
+            <button class="ganaderia-primary" type="button" onclick="openEmployee(null)">+ Agregar empleado</button>
+          </div>
+          {% endif %}
           <div class="ganaderia-user-list ganaderia-session-card"><div class="ganaderia-panel-heading"><div><span>SESIÓN</span><h2>Salir de la aplicación</h2></div></div><a class="ganaderia-secondary" href="/logout">Cerrar sesión</a></div>
         </section>
       </main>
     </div>
   </div>
+  {% if employees is defined %}
+  <dialog class="ganaderia-modal" id="employeeDialog">
+    <div class="ganaderia-modal-header"><div><span>EMPLEADO</span><h2 id="employeeTitle">Agregar empleado</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('employeeDialog').close()">×</button></div>
+    <form class="ganaderia-animal-modal-form" id="employeeForm" method="post" action="/ganaderia/empleados">
+      <label class="ganaderia-full-field">Nombre completo<input type="text" name="nombre_completo" required autocomplete="off" /></label>
+      <label class="ganaderia-full-field" id="employeeEmailField">Correo para entrar<input type="email" name="email" autocomplete="off" /></label>
+      <fieldset class="ganaderia-full-field ganaderia-checklist">
+        <legend>¿Qué puede registrar?</legend>
+        {% for key, label in employee_permissions %}<label><input type="checkbox" name="permisos" value="{{ key }}" /> {{ label }}</label>{% endfor %}
+      </fieldset>
+      <p class="ganaderia-access-help">Puede ver los animales y la información de la finca, pero solo guarda lo que marques aquí.</p>
+      <label id="employeePasswordLabel">Contraseña<input type="password" name="password" minlength="8" autocomplete="new-password" /></label>
+      <label>Confirmar contraseña<input type="password" name="password2" minlength="8" autocomplete="new-password" /></label>
+      <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('employeeDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar</button></div>
+    </form>
+  </dialog>
+  <script>
+    const employeeDefault = {{ employee_default|list|tojson }};
+    function openEmployee(button) {
+      const form = document.getElementById("employeeForm");
+      form.reset();
+      const isNew = !button;
+      form.action = isNew ? "/ganaderia/empleados" : "/ganaderia/empleados/" + button.dataset.id;
+      document.getElementById("employeeTitle").textContent = isNew ? "Agregar empleado" : button.dataset.name;
+      document.getElementById("employeeEmailField").hidden = !isNew;
+      form.email.required = isNew; form.email.disabled = !isNew;
+      form.password.required = isNew; form.password2.required = isNew;
+      document.getElementById("employeePasswordLabel").firstChild.textContent = isNew ? "Contraseña" : "Nueva contraseña (opcional)";
+      if (!isNew) form.nombre_completo.value = button.dataset.name;
+      const perms = isNew ? employeeDefault : (button.dataset.perms || "").split(",");
+      form.querySelectorAll("input[name=permisos]").forEach((box) => { box.checked = perms.includes(box.value); });
+      document.getElementById("employeeDialog").showModal();
+    }
+    document.getElementById("employeeDialog").addEventListener("click", function (event) { if (event.target === this) this.close(); });
+  </script>
+  {% endif %}
 {% endblock %}

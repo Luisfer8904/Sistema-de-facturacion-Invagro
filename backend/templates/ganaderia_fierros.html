@@ -19,12 +19,13 @@
           {% for brand in brands %}
             {% set total = brand_counts.get(brand.id, 0) %}
             <div class="ganaderia-person-line"><span class="ganaderia-brand-mark">{{ brand.letras }}</span><div><strong>{{ brand.dueno or "Sin dueño indicado" }}</strong><small>{% if total %}<a href="/ganaderia/fincas/{{ finca.id }}/animales?estado=todos&amp;fierro={{ brand.id }}">{{ total }} {{ "animal" if total == 1 else "animales" }}</a>{% else %}Ningún animal lo lleva todavía{% endif %}</small></div>
-              <div class="ganaderia-person-action ganaderia-brand-actions">
+              <div class="ganaderia-person-action ganaderia-brand-actions"{% if is_employee %} hidden{% endif %}>
                 <button class="ganaderia-text-button neutral" type="button" data-id="{{ brand.id }}" data-letters="{{ brand.letras }}" data-owner="{{ brand.dueno or '' }}" onclick="editBrand(this)">Editar</button>
                 {% if not total %}<form method="post" action="/ganaderia/fincas/{{ finca.id }}/fierros/{{ brand.id }}/quitar" onsubmit="return confirm('¿Quitar este fierro de la finca?');"><button class="ganaderia-text-button" type="submit">Quitar</button></form>{% endif %}
               </div>
             </div>
           {% else %}<div class="ganaderia-empty-inline">Registra cada fierro con sus letras y de quién es: el dueño, la esposa, un hijo.</div>{% endfor %}
+          {% if not is_employee %}
           <div class="ganaderia-access-form" id="agregar"><h3>Agregar fierro</h3>
             <form method="post" action="/ganaderia/fincas/{{ finca.id }}/fierros">
               <label>Letras del fierro<input class="ganaderia-brand-input" name="letras" maxlength="20" placeholder="Ej. LR" autocomplete="off" autocapitalize="characters" required /></label>
@@ -32,6 +33,7 @@
               <button class="ganaderia-primary" type="submit">Guardar fierro</button>
             </form>
           </div>
+          {% endif %}
         </div>
       </main>
     </div>

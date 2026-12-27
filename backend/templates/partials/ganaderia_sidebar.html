@@ -4,7 +4,7 @@
     <span><strong>Invagro</strong><small>Portal de ganadería</small></span>
   </a>
   <nav id="ganaderia-navigation" aria-label="Navegación de ganadería">
-    {% set is_owner = session.get('ganaderia_rol') == 'finca' %}
+    {% set is_owner = session.get('ganaderia_rol') in ['finca', 'empleado'] %}
     {% if not is_owner %}
     <a class="{% if ganaderia_active == 'dashboard' %}active{% endif %}" href="/ganaderia/dashboard"><span>⌂</span> Dashboard</a>
     <a class="{% if ganaderia_active == 'fincas' and finca is not defined %}active{% endif %}" href="/ganaderia/fincas"><span>▦</span> Fincas</a>
@@ -40,7 +40,7 @@
     <a class="{% if ganaderia_section == 'leche' %}active{% endif %}" href="/ganaderia/fincas/{{ finca.id }}/leche"><span aria-hidden="true">◐</span>Leche</a>
   {% else %}
     <a class="{% if ganaderia_active == 'dashboard' %}active{% endif %}" href="/ganaderia/dashboard"><span aria-hidden="true">⌂</span>Inicio</a>
-    <a class="{% if ganaderia_active == 'fincas' %}active{% endif %}" href="/ganaderia/fincas"><span aria-hidden="true">▦</span>{{ "Mi finca" if session.get('ganaderia_rol') == 'finca' else "Fincas" }}</a>
+    <a class="{% if ganaderia_active == 'fincas' %}active{% endif %}" href="/ganaderia/fincas"><span aria-hidden="true">▦</span>{{ "Mi finca" if session.get('ganaderia_rol') in ['finca', 'empleado'] else "Fincas" }}</a>
     <a class="{% if ganaderia_active == 'cuenta' %}active{% endif %}" href="/ganaderia/cuenta"><span aria-hidden="true">⚿</span>Cuenta</a>
   {% endif %}
   <button type="button" onclick="document.body.classList.toggle('ganaderia-menu-open')"><span aria-hidden="true">☰</span>Menú</button>

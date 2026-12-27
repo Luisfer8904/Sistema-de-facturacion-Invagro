@@ -25,8 +25,8 @@
               {% for item in users %}
                 <article class="ganaderia-user-row{% if not item.activo %} inactive{% endif %}">
                   <div class="ganaderia-avatar">{{ item.nombre_completo[:1]|upper }}</div>
-                  <div><strong>{{ item.nombre_completo }}</strong><span>{{ item.email }}{% if veterinarian_profiles.get(item.id) and veterinarian_profiles[item.id].numero_colegiado %} · Colegiado {{ veterinarian_profiles[item.id].numero_colegiado }}{% endif %}</span>{% set owned = owner_farm_ids.get(item.id, []) %}{% if item.rol == "finca" %}<span class="ganaderia-user-farms">{% if owned %}Finca: {{ farm_names.get(owned[0], "Finca") }}{% else %}Sin finca asignada{% endif %}</span>{% elif item.rol == "veterinario" %}<span class="ganaderia-user-farms">{% if owned %}Fincas: {% for fid in owned|unique|sort %}{{ farm_names.get(fid, "Finca") }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Sin fincas asignadas{% endif %}</span>{% endif %}</div>
-                  <span class="ganaderia-role">{{ "Superadmin" if item.rol == "superadmin" else ("Veterinario" if item.rol == "veterinario" else "Finca") }}</span>
+                  <div><strong>{{ item.nombre_completo }}</strong><span>{{ item.email }}{% if veterinarian_profiles.get(item.id) and veterinarian_profiles[item.id].numero_colegiado %} · Colegiado {{ veterinarian_profiles[item.id].numero_colegiado }}{% endif %}</span>{% set owned = owner_farm_ids.get(item.id, []) %}{% if item.rol in ["finca", "empleado"] %}<span class="ganaderia-user-farms">{% if owned %}Finca: {{ farm_names.get(owned[0], "Finca") }}{% else %}Sin finca asignada{% endif %}</span>{% elif item.rol == "veterinario" %}<span class="ganaderia-user-farms">{% if owned %}Fincas: {% for fid in owned|unique|sort %}{{ farm_names.get(fid, "Finca") }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Sin fincas asignadas{% endif %}</span>{% endif %}</div>
+                  <span class="ganaderia-role">{{ "Superadmin" if item.rol == "superadmin" else ("Veterinario" if item.rol == "veterinario" else ("Empleado" if item.rol == "empleado" else "Finca")) }}</span>
                   <span class="ganaderia-status {{ 'active' if item.activo else 'inactive' }}">{{ "Activo" if item.activo else "Inactivo" }}</span>
                   <div class="ganaderia-user-actions">
                     <button type="button" class="ganaderia-text-button neutral" data-user-id="{{ item.id }}" data-user-name="{{ item.nombre_completo }}" data-role="{{ item.rol }}" data-self="{{ '1' if item.id == current_user_id else '' }}" data-farms="{{ owned|unique|join(',') }}" onclick="openManageUser(this)">Administrar</button>
@@ -90,6 +90,7 @@
       <label class="ganaderia-full-field">Tipo de usuario
         <select name="rol" id="manageUserRole">
           <option value="finca">Usuario de finca (propietario)</option>
+          <option value="empleado">Empleado de finca</option>
           <option value="veterinario">Veterinario</option>
           <option value="superadmin">Superadmin</option>
         </select>
@@ -106,6 +107,7 @@
         {% for finca in all_farms %}<label><input type="checkbox" name="finca_ids" value="{{ finca.id }}" /> {{ finca.nombre }}{% if not finca.activa %} (inactiva){% endif %}</label>{% else %}<p>No hay fincas registradas.</p>{% endfor %}
       </fieldset>
       <p class="ganaderia-access-help" id="manageAdminNote">El superadmin ve todas las fincas.</p>
+      <p class="ganaderia-access-help" id="manageEmployeeNote" hidden>Lo que puede registrar lo decide el propietario en su Configuración.</p>
       <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('manageUserDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar cambios</button></div>
     </form>
   </dialog>
@@ -114,9 +116,10 @@
       const role = document.getElementById("manageUserRole").value;
       const owner = document.getElementById("manageOwnerFarm");
       const vet = document.getElementById("manageVetFarms");
-      owner.hidden = role !== "finca";
+      owner.hidden = role !== "finca" && role !== "empleado";
       vet.hidden = role !== "veterinario";
       document.getElementById("manageAdminNote").hidden = role !== "superadmin";
+      document.getElementById("manageEmployeeNote").hidden = role !== "empleado";
       owner.querySelector("select").disabled = owner.hidden;
       owner.querySelector("select").required = !owner.hidden;
       vet.querySelectorAll("input").forEach((box) => { box.disabled = vet.hidden; });

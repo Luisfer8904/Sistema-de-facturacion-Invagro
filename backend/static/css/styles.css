@@ -10238,3 +10238,13 @@ a.cd-item-main { color: inherit; text-decoration: none; }
 .ganaderia-checklist label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-weight: 600; }
 .ganaderia-checklist input { width: 20px; height: 20px; flex: 0 0 auto; }
 .ganaderia-checklist[hidden], #manageOwnerFarm[hidden] { display: none; }
+
+/* Empleados de la finca */
+.ganaderia-permission-tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.ganaderia-permission-tags span { padding: 3px 9px; color: #2f654f; background: #eaf3ee; border-radius: 999px; font-size: .74rem; font-weight: 800; }
+.ganaderia-employee-line { padding: 12px 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: start; border-top: 1px solid #e7ece8; }
+.ganaderia-employee-line > div:nth-child(2) { min-width: 0; display: grid; gap: 2px; }
+.ganaderia-employee-line small { color: #7b8981; overflow-wrap: anywhere; }
+.ganaderia-employee-line.inactive { opacity: .6; }
+.ganaderia-employee-actions { display: grid; gap: 4px; justify-items: end; }
+#empleados > .ganaderia-primary { margin-top: 14px; min-height: 46px; width: 100%; }

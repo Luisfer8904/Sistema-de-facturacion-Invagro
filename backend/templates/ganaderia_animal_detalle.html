@@ -11,7 +11,7 @@
         <section class="ganaderia-animal-profile">
           {% if animal.foto %}<div class="ganaderia-animal-photo"><img src="{{ url_for('static', filename='uploads/animales/' ~ animal.foto) }}" alt="Foto de {{ animal.nombre or animal.codigo }}" /></div>{% else %}<div class="ganaderia-animal-badge {{ animal.sexo }}">{{ animal.codigo }}</div>{% endif %}
           <div><span>EXPEDIENTE INDIVIDUAL</span><h2>{{ animal.nombre or "Animal " ~ animal.codigo }}</h2><p>{% if animal.tipo_animal %}<b>{{ animal_type_label(animal) }}</b> · {% endif %}{{ animal.raza or "Raza pendiente" }} · {{ "Hembra" if animal.sexo == "hembra" else "Macho" }}{% if age_label %} · {{ age_label }}{% endif %} · {{ paddock.nombre if paddock else "Sin potrero asignado" }}{% if animal.estado != "activo" %} · <b>{{ animal.estado|capitalize }}</b>{% endif %}</p></div>
-          <div class="ganaderia-animal-profile-actions"><strong>{{ animal.peso_actual or "—" }}{% if animal.peso_actual %} lb{% endif %}</strong>{% if current.rol in ["superadmin", "veterinario", "finca"] %}<a class="ganaderia-primary ganaderia-link-button" href="#acciones">+ Registrar actividad</a><button class="ganaderia-secondary" type="button" onclick="document.getElementById('editAnimalDialog').showModal()">Editar animal</button>{% endif %}</div>
+          <div class="ganaderia-animal-profile-actions"><strong>{{ animal.peso_actual or "—" }}{% if animal.peso_actual %} lb{% endif %}</strong>{% if current.rol in ["superadmin", "veterinario", "finca"] or (is_employee and can_register_activity) %}<a class="ganaderia-primary ganaderia-link-button" href="#acciones">+ Registrar actividad</a>{% endif %}{% if current.rol in ["superadmin", "veterinario", "finca"] %}<button class="ganaderia-secondary" type="button" onclick="document.getElementById('editAnimalDialog').showModal()">Editar animal</button>{% endif %}</div>
         </section>
         <section class="ganaderia-detail-grid ganaderia-animal-facts">
           <article><span>Nacimiento</span><strong>{{ animal.fecha_nacimiento.strftime('%d/%m/%Y') if animal.fecha_nacimiento else "Sin registrar" }}</strong>{% if age_label %}<small>{{ age_label }}</small>{% endif %}</article>
@@ -65,23 +65,23 @@
           {% endif %}
         </section>
         {% endif %}
-        {% if current.rol in ["superadmin", "veterinario", "finca"] %}
+        {% if current.rol in ["superadmin", "veterinario", "finca"] or (is_employee and can_register_activity) %}
           <section class="ganaderia-animal-actions" id="acciones">
             <div><span>ACCIONES RÁPIDAS</span><h2>Registrar actividad</h2></div>
             <div class="ganaderia-animal-action-buttons">
-              <button type="button" data-type="pesaje" data-label="Pesaje" onclick="openAnimalActivity(this)"><span>LB</span>Pesaje</button>
-              <button type="button" data-type="vacunacion" data-label="Vacunación" onclick="openAnimalActivity(this)"><span>VA</span>Vacunación</button>
-              <button type="button" data-type="desparasitacion" data-label="Desparasitación" onclick="openAnimalActivity(this)"><span>DP</span>Desparasitación</button>
-              <button type="button" data-type="tratamiento" data-label="Tratamiento" onclick="openAnimalActivity(this)"><span>TR</span>Tratamiento</button>
-              {% if animal.sexo == "hembra" %}<button type="button" data-type="monta" data-label="Monta" onclick="openAnimalActivity(this)"><span>MO</span>Monta</button>{% endif %}
-              <button type="button" data-type="inseminacion" data-label="Inseminación" onclick="openAnimalActivity(this)"><span>IN</span>Inseminación</button>
-              {% if current.rol in ["superadmin", "veterinario"] %}<button type="button" data-type="palpacion" data-label="Palpación" onclick="openAnimalActivity(this)"><span>PA</span>Palpación</button>{% endif %}
-              {% if animal.sexo == "hembra" %}<button type="button" data-type="parto" data-label="Parto" onclick="openAnimalActivity(this)"><span>PT</span>Parto</button>{% endif %}
-              <button type="button" data-type="secado" data-label="Secado" onclick="openAnimalActivity(this)"><span>SE</span>Secado</button>
-              <button type="button" data-type="destete" data-label="Destete" onclick="openAnimalActivity(this)"><span>DE</span>Destete</button>
-              <button type="button" data-type="identificacion" data-label="Identificación" onclick="openAnimalActivity(this)"><span>ID</span>Identificación</button>
-              <button type="button" data-type="visita" data-label="Visita veterinaria" onclick="openAnimalActivity(this)"><span>VE</span>Visita</button>
-              <button type="button" data-type="manejo" data-label="Manejo general" onclick="openAnimalActivity(this)"><span>MA</span>Manejo</button>
+              {% if can_do('pesaje') %}<button type="button" data-type="pesaje" data-label="Pesaje" onclick="openAnimalActivity(this)"><span>LB</span>Pesaje</button>{% endif %}
+              {% if can_do('vacunacion') %}<button type="button" data-type="vacunacion" data-label="Vacunación" onclick="openAnimalActivity(this)"><span>VA</span>Vacunación</button>{% endif %}
+              {% if can_do('desparasitacion') %}<button type="button" data-type="desparasitacion" data-label="Desparasitación" onclick="openAnimalActivity(this)"><span>DP</span>Desparasitación</button>{% endif %}
+              {% if can_do('tratamiento') %}<button type="button" data-type="tratamiento" data-label="Tratamiento" onclick="openAnimalActivity(this)"><span>TR</span>Tratamiento</button>{% endif %}
+              {% if animal.sexo == "hembra" %}{% if can_do('monta') %}<button type="button" data-type="monta" data-label="Monta" onclick="openAnimalActivity(this)"><span>MO</span>Monta</button>{% endif %}{% endif %}
+              {% if can_do('inseminacion') %}<button type="button" data-type="inseminacion" data-label="Inseminación" onclick="openAnimalActivity(this)"><span>IN</span>Inseminación</button>{% endif %}
+              {% if current.rol in ["superadmin", "veterinario"] %}{% if can_do('palpacion') %}<button type="button" data-type="palpacion" data-label="Palpación" onclick="openAnimalActivity(this)"><span>PA</span>Palpación</button>{% endif %}{% endif %}
+              {% if animal.sexo == "hembra" %}{% if can_do('parto') %}<button type="button" data-type="parto" data-label="Parto" onclick="openAnimalActivity(this)"><span>PT</span>Parto</button>{% endif %}{% endif %}
+              {% if can_do('secado') %}<button type="button" data-type="secado" data-label="Secado" onclick="openAnimalActivity(this)"><span>SE</span>Secado</button>{% endif %}
+              {% if can_do('destete') %}<button type="button" data-type="destete" data-label="Destete" onclick="openAnimalActivity(this)"><span>DE</span>Destete</button>{% endif %}
+              {% if can_do('identificacion') %}<button type="button" data-type="identificacion" data-label="Identificación" onclick="openAnimalActivity(this)"><span>ID</span>Identificación</button>{% endif %}
+              {% if can_do('visita') %}<button type="button" data-type="visita" data-label="Visita veterinaria" onclick="openAnimalActivity(this)"><span>VE</span>Visita</button>{% endif %}
+              {% if can_do('manejo') %}<button type="button" data-type="manejo" data-label="Manejo general" onclick="openAnimalActivity(this)"><span>MA</span>Manejo</button>{% endif %}
             </div>
           </section>
         {% endif %}
@@ -99,7 +99,7 @@
       </main>
     </div>
   </div>
-  {% if current.rol in ["superadmin", "veterinario", "finca"] %}
+  {% if current.rol in ["superadmin", "veterinario", "finca"] or (is_employee and can_register_activity) %}
     <dialog class="ganaderia-modal" id="animalActivityDialog">
       <div class="ganaderia-modal-header"><div><span>NUEVA ACTIVIDAD</span><h2 id="animalActivityTitle">Registrar actividad</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('animalActivityDialog').close()">×</button></div>
       <form class="ganaderia-animal-modal-form ganaderia-activity-modal-form" method="post" action="/ganaderia/fincas/{{ finca.id }}/actividades">
@@ -108,6 +108,8 @@
         <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('animalActivityDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar actividad</button></div>
       </form>
     </dialog>
+  {% endif %}
+  {% if current.rol in ["superadmin", "veterinario", "finca"] %}
     <dialog class="ganaderia-modal" id="editAnimalDialog">
       <div class="ganaderia-modal-header"><div><span>EXPEDIENTE ANIMAL</span><h2>Editar {{ animal.nombre or animal.codigo }}</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('editAnimalDialog').close()">×</button></div>
       <form class="ganaderia-animal-modal-form" method="post" enctype="multipart/form-data" action="/ganaderia/fincas/{{ finca.id }}/animales/{{ animal.id }}/editar">
@@ -124,6 +126,8 @@
         <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('editAnimalDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar cambios</button></div>
       </form>
     </dialog>
+  {% endif %}
+  {% if current.rol in ["superadmin", "veterinario", "finca"] or (is_employee and can_register_activity) %}
     <script>
       const animalActivityLabels = {pesaje:"Pesaje", vacunacion:"Vacunación", desparasitacion:"Desparasitación", tratamiento:"Tratamiento", inseminacion:"Inseminación", monta:"Monta", palpacion:"Palpación", parto:"Parto", secado:"Secado", destete:"Destete", identificacion:"Identificación", visita:"Visita veterinaria", manejo:"Manejo general"};
       function openAnimalActivity(buttonOrType) {
@@ -159,10 +163,10 @@
       }
       document.getElementById("palpationResultInput").addEventListener("change", updateAnimalDueDate);
       ["animalActivityDialog", "editAnimalDialog"].forEach(function (id) {
-        document.getElementById(id).addEventListener("click", function (event) { if (event.target === this) this.close(); });
+        if (document.getElementById(id)) document.getElementById(id).addEventListener("click", function (event) { if (event.target === this) this.close(); });
       });
       {% if error and selected_activity_type %}openAnimalActivity("{{ selected_activity_type }}");{% endif %}
-      {% if edit_error %}document.getElementById("editAnimalDialog").showModal();{% endif %}
+      {% if edit_error %}document.getElementById("editAnimalDialog")?.showModal();{% endif %}
     </script>
   {% endif %}
   <script src="/static/js/ganaderia_weight_chart.js?v=20261222-leche"></script>
