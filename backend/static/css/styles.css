@@ -10248,3 +10248,16 @@ a.cd-item-main { color: inherit; text-decoration: none; }
 .ganaderia-employee-line.inactive { opacity: .6; }
 .ganaderia-employee-actions { display: grid; gap: 4px; justify-items: end; }
 #empleados > .ganaderia-primary { margin-top: 14px; min-height: 46px; width: 100%; }
+
+/* Menu lateral en celular: que quepa en la pantalla visible (Safari de iPhone)
+   y que Cerrar sesion nunca quede escondido abajo. */
+@media (max-width: 980px) {
+  .ganaderia-sidebar {
+    top: 0; bottom: 0; height: auto; max-height: 100dvh;
+    overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    padding-top: calc(20px + env(safe-area-inset-top));
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+  .ganaderia-sidebar nav { margin-top: 18px; }
+  .ganaderia-logout { flex-shrink: 0; }
+}
