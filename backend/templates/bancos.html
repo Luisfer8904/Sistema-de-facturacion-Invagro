@@ -7,7 +7,7 @@
 <div class="dashboard-container"><div class="main-content">
   <div class="topbar"><div class="topbar-left"><h2>Bancos</h2></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
   <main class="content-area loan-page bank-page">
-    <p class="loan-private-note">🔒 Solo administradores. Anota tus cuentas, tus tarjetas y sus saldos de hoy; se usan para el balance del dashboard.</p>
+    <p class="loan-private-note">🔒 Solo administradores. Anota tus cuentas, tus tarjetas y sus saldos de hoy; se usan para el balance de Personal.</p>
     {% if mensaje %}<div class="{{ 'form-error' if mensaje[1] else 'form-success' }}">{{ mensaje[0] }}</div>{% endif %}
 
     <section class="bank-summary">
@@ -71,7 +71,7 @@
 
     <section class="loan-section" id="tarjetas">
       <h3>💳 Tarjetas de crédito <small>{{ tarjetas|length }}</small></h3>
-      <p class="bank-hint">El saldo de la tarjeta es lo que debes hoy; se suma a "Debo" en el balance del dashboard.</p>
+      <p class="bank-hint">El saldo de la tarjeta es lo que debes hoy; se suma a "Debo" en el balance de Personal.</p>
       <details class="loan-new card-new"{% if abrir_tarjeta %} open{% endif %}>
         <summary><span>+ Nueva tarjeta</span></summary>
         <form method="post" action="{{ url_for('crear_tarjeta') }}" class="loan-form">

@@ -1,0 +1,47 @@
+/* Personal: agenda + balance + próximos pagos (reutiliza prestamos, bancos, balance y pagos) */
+.my-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start;gap:18px}
+.my-panel>.form-error,.my-panel>.form-success{grid-column:1/-1;margin:0}
+.my-panel-money{min-width:0}
+.agenda{min-width:0;padding:16px 18px;border:1px solid #e1e8e4;border-radius:18px;background:#fff}
+.agenda-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.agenda-head small{color:#6b7a72;font-size:12.5px}
+.agenda-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:10px}
+.agenda-day{display:grid;justify-items:center;gap:2px;min-width:0;padding:8px 0 6px;border:1px solid #e1e8e4;border-radius:12px;background:#fff;color:#1c3027;font:inherit;cursor:pointer}
+.agenda-day:hover{background:#f1f8f4}
+.agenda-day small{color:#6b7a72;font-size:12px}
+.agenda-day b{font-size:18px;line-height:1.1}
+.agenda-day.is-today{border-color:#126348;background:#126348;color:#fff}
+.agenda-day.is-today small{color:#cfe3d8}
+.agenda-dots{display:flex;gap:4px;height:7px}
+.agenda-dots i,.agenda-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2e8b57}
+.agenda-dots i.pay,.agenda-legend i.pay{background:#e0952b}
+.agenda-day.is-today .agenda-dots i:not(.pay){background:#9be3b8}
+.agenda-legend{margin:8px 0 12px;color:#6b7a72;font-size:12px}
+.agenda-legend i.pay{margin-left:10px}
+.agenda-group{margin-top:14px}
+.agenda-group h3{margin:0 0 6px;color:#53635b;font-size:13.5px}
+.agenda-group.is-today h3{color:#126348}
+.agenda-group.is-late h3{color:#b42f2f}
+.agenda-item{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px solid #edf1ef;color:inherit;text-decoration:none}
+.agenda-item form{margin:0}
+.agenda-check,.agenda-pay-icon{display:grid;flex:0 0 auto;place-items:center;box-sizing:border-box;width:32px;height:32px;border-radius:50%;font:inherit;font-weight:800}
+.agenda-check{padding:0;border:2px solid #9fb8ab;background:#fff;color:#c3d3ca;cursor:pointer}
+.agenda-check:hover{border-color:#126348;background:#126348;color:#fff}
+.agenda-pay-icon{background:#fff1d6;color:#9a5800;font-size:14px}
+.agenda-edit{flex:1;min-width:0}
+.agenda-edit>summary{display:flex;justify-content:space-between;gap:10px;min-height:32px;list-style:none;cursor:pointer}
+.agenda-edit>summary::-webkit-details-marker{display:none}
+.agenda-edit .loan-form{margin-top:10px}
+.agenda-text{flex:1;min-width:0}
+.agenda-text strong,.agenda-text small,.agenda-side b,.agenda-side small{display:block}
+.agenda-text strong{color:#1f3c30;font-size:15px;overflow-wrap:anywhere}
+.agenda-text small{color:#6b7a72;font-size:12.5px;overflow-wrap:anywhere}
+.agenda-side{flex:0 0 auto;text-align:right;white-space:nowrap}
+.agenda-side b{color:#1c3027;font-size:14px}
+.agenda-side small{color:#126348;font-size:12px;text-decoration:underline}
+.agenda-free{margin:0;padding:8px 0;border-top:1px solid #edf1ef;color:#7d8983;font-size:14px}
+.agenda-done{margin-top:16px}
+.agenda-done .pay-link{white-space:nowrap}
+.my-panel .next-pay-list,.my-panel .balance-grid{grid-template-columns:minmax(0,1fr)}
+@media(max-width:1000px){.my-panel{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.my-panel{gap:12px}.agenda{padding:14px}.agenda-week{gap:4px}}

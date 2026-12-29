@@ -862,6 +862,21 @@ class PagoPersonal(db.Model):
     creado = db.Column(db.DateTime)
 
 
+class AgendaPersonal(db.Model):
+    """Cita o pendiente de la agenda personal. Cada usuario ve solo lo suyo."""
+    __tablename__ = "inva-agenda_personal"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"), nullable=False)
+    titulo = db.Column(db.String(160), nullable=False)
+    fecha = db.Column(db.Date)  # vacía = pendiente sin fecha
+    hora = db.Column(db.Time)
+    nota = db.Column(db.String(255))
+    hecho_el = db.Column(db.Date)
+    creado = db.Column(db.DateTime)
+
+
 class FacturaCredito(db.Model):
     __tablename__ = "inva-facturas_credito"
     __table_args__ = {"extend_existing": True}

@@ -55,6 +55,7 @@ from models import (
     AbonoDeudaPorPagar,
     CuentaBancaria,
     DeudaPorPagar,
+    AgendaPersonal,
     PagoPersonal,
     TarjetaCredito,
     AjustesNegocio,
@@ -6375,8 +6376,6 @@ def create_app():
             sales_month_change = 0
             top_product_series = []
 
-        prestamos_dash = _prestamos_dashboard()
-        deudas_dash = _deudas_dashboard()
         return render_template(
             "dashboard.html",
             user=session["user"],
@@ -6397,10 +6396,6 @@ def create_app():
             sales_current_month_total=sales_current_month_total,
             sales_month_change=sales_month_change,
             top_product_series=top_product_series,
-            proximos_pagos=_proximos_pagos(),
-            balance=_balance_dashboard(
-                credito_total, cobros_personales_saldo, prestamos_dash, deudas_dash
-            ),
         )
 
     @app.get("/dashboard-aves")
@@ -10263,7 +10258,7 @@ def create_app():
             or 0
         )
 
-    def _balance_dashboard(credito_total, cobros_saldo, prestamos_dash, deudas_dash):
+    def _balance_general():
         """Balance general: bancos + lo que me deben - lo que debo (solo admins)."""
         if not current_user_is_admin():
             return None
@@ -10278,11 +10273,27 @@ def create_app():
                 .scalar()
                 or 0
             )
+            # Solo lo que falta por cobrar: total de la factura menos sus abonos
+            credito = sum(
+                (
+                    max(Decimal("0"), Decimal(total or 0) - Decimal(pago or 0))
+                    for total, pago in db.session.query(
+                        FacturaContado.total, FacturaContado.pago
+                    ).filter(FacturaContado.estado == "credito")
+                ),
+                Decimal("0"),
+            )
+            cobros = Decimal(
+                db.session.query(func.coalesce(func.sum(CobroPersonal.saldo), 0))
+                .filter(CobroPersonal.estado == "pendiente")
+                .scalar()
+                or 0
+            )
         except SQLAlchemyError:
             db.session.rollback()
             return None
-        credito = Decimal(str(credito_total or 0))
-        cobros = Decimal(str(cobros_saldo or 0))
+        prestamos_dash = _prestamos_dashboard()
+        deudas_dash = _deudas_dashboard()
         prestamos = Decimal(prestamos_dash["pendiente"]) if prestamos_dash else Decimal("0")
         deudas = Decimal(deudas_dash["pendiente"]) if deudas_dash else Decimal("0")
         debo = deudas + tarjetas + personales
@@ -10307,6 +10318,172 @@ def create_app():
             "pct_activos": float(activos / base * 100),
             "pct_debo": float(debo / base * 100),
         }
+
+    # ===== Mi panel: agenda, próximos pagos y balance (solo admins) =====
+    AGENDA_MENSAJES = {
+        "created": ("Anotado en tu agenda.", False),
+        "updated": ("Cambios guardados.", False),
+        "deleted": ("Eliminado de tu agenda.", False),
+        "done": ("Marcado como hecho.", False),
+        "undone": ("Devuelto a pendientes.", False),
+        "invalid": ("Revisa los datos: escribe qué es, y si pones hora, pon también la fecha.", True),
+        "error": ("No se pudo guardar. Intenta de nuevo.", True),
+    }
+    DIAS_SEMANA = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+
+    def _agenda_guardar(status):
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            status = "error"
+        return redirect(url_for("mi_panel", status=status))
+
+    def _agenda_datos(form):
+        titulo = (form.get("titulo") or "").strip()[:160]
+        fecha = _prestamo_fecha(form.get("fecha"))
+        hora_raw = (form.get("hora") or "").strip()[:5]
+        hora = None
+        if hora_raw:
+            try:
+                hora = datetime.strptime(hora_raw, "%H:%M").time()
+            except ValueError:
+                return None
+        if not titulo or fecha is False or (hora and not fecha):
+            return None
+        return {
+            "titulo": titulo,
+            "fecha": fecha,
+            "hora": hora,
+            "nota": (form.get("nota") or "").strip()[:255] or None,
+        }
+
+    def _agenda_item(item_id):
+        return AgendaPersonal.query.filter_by(
+            id=item_id, usuario_id=current_user_id()
+        ).first_or_404()
+
+    def _agenda_hora(hora):
+        if not hora:
+            return ""
+        return f"{hora.hour % 12 or 12}:{hora.minute:02d} {'a.m.' if hora.hour < 12 else 'p.m.'}"
+
+    def _agenda_grupos(pendientes, pagos, hoy):
+        """Une citas y pagos por día: atrasado, hoy y 6 días más, después y sin fecha."""
+        fin = hoy + timedelta(days=6)
+
+        def nombre_dia(fecha):
+            etiqueta = f"{DIAS_SEMANA[fecha.weekday()]} {fecha.day} {MESES_CORTOS[fecha.month - 1]}"
+            dias = (fecha - hoy).days
+            return {0: f"Hoy · {etiqueta}", 1: f"Mañana · {etiqueta}"}.get(dias, etiqueta)
+
+        atrasado = {"titulo": "Atrasado", "clase": "is-late", "citas": [], "pagos": []}
+        semana = [
+            {
+                "fecha": hoy + timedelta(days=n), "titulo": nombre_dia(hoy + timedelta(days=n)),
+                "clase": "is-today" if n == 0 else "", "citas": [], "pagos": [],
+            }
+            for n in range(7)
+        ]
+        despues = {"titulo": "Más adelante", "clase": "", "citas": [], "pagos": []}
+        sin_fecha = {"titulo": "Sin fecha", "clase": "", "citas": [], "pagos": []}
+
+        def grupo(fecha):
+            if fecha is None:
+                return sin_fecha
+            if fecha < hoy:
+                return atrasado
+            return semana[(fecha - hoy).days] if fecha <= fin else despues
+
+        for item in pendientes:
+            g = grupo(item.fecha)
+            g["citas"].append({
+                "i": item,
+                "hora": _agenda_hora(item.hora),
+                "dia": nombre_dia(item.fecha) if g in (atrasado, despues) else "",
+            })
+        for pago in pagos:
+            # Los pagos lejanos ya salen en "Próximos pagos"
+            if pago["fecha"] <= fin:
+                grupo(pago["fecha"])["pagos"].append(pago)
+        tira = [
+            {
+                "fecha": d["fecha"], "letra": DIAS_SEMANA[d["fecha"].weekday()][:3],
+                "citas": len(d["citas"]), "pagos": len(d["pagos"]),
+            }
+            for d in semana
+        ]
+        grupos = [atrasado, *semana, despues, sin_fecha]
+        # Hoy se muestra siempre, aunque esté libre
+        return tira, [g for g in grupos if g["citas"] or g["pagos"] or g["clase"] == "is-today"]
+
+    @app.get("/mi-panel")
+    @admin_required
+    def mi_panel():
+        hoy = _prestamo_hoy()
+        items = AgendaPersonal.query.filter_by(usuario_id=current_user_id()).all()
+        pendientes = sorted(
+            (i for i in items if not i.hecho_el),
+            key=lambda i: (
+                i.fecha is None, i.fecha or hoy, i.hora is not None,
+                i.hora or datetime.min.time(), i.id,
+            ),
+        )
+        hechos = sorted(
+            (i for i in items if i.hecho_el), key=lambda i: (i.hecho_el, i.id), reverse=True
+        )[:20]
+        proximos = _proximos_pagos()
+        tira, grupos = _agenda_grupos(pendientes, proximos["filas"] if proximos else [], hoy)
+        return render_template(
+            "mi_panel.html",
+            user=session["user"],
+            hoy=hoy,
+            tira=tira,
+            grupos=grupos,
+            hechos=hechos,
+            proximos_pagos=proximos,
+            balance=_balance_general(),
+            mensaje=AGENDA_MENSAJES.get((request.args.get("status") or "").strip()),
+            abrir_nuevo=request.args.get("nuevo") == "1",
+        )
+
+    @app.post("/mi-panel/agenda")
+    @admin_required
+    def crear_agenda():
+        datos = _agenda_datos(request.form)
+        if not datos:
+            return redirect(url_for("mi_panel", status="invalid", nuevo=1))
+        db.session.add(AgendaPersonal(
+            usuario_id=current_user_id(), creado=datetime.utcnow(), **datos
+        ))
+        return _agenda_guardar("created")
+
+    @app.post("/mi-panel/agenda/<int:item_id>/edit")
+    @admin_required
+    def editar_agenda(item_id):
+        item = _agenda_item(item_id)
+        datos = _agenda_datos(request.form)
+        if not datos:
+            return redirect(url_for("mi_panel", status="invalid"))
+        for campo, valor in datos.items():
+            setattr(item, campo, valor)
+        return _agenda_guardar("updated")
+
+    @app.post("/mi-panel/agenda/<int:item_id>/hecho")
+    @admin_required
+    def marcar_agenda(item_id):
+        item = _agenda_item(item_id)
+        if request.form.get("deshacer"):
+            item.hecho_el = None
+            return _agenda_guardar("undone")
+        item.hecho_el = item.hecho_el or _prestamo_hoy()
+        return _agenda_guardar("done")
+
+    @app.post("/mi-panel/agenda/<int:item_id>/delete")
+    @admin_required
+    def eliminar_agenda(item_id):
+        db.session.delete(_agenda_item(item_id))
+        return _agenda_guardar("deleted")
 
     @app.route("/bancos", methods=["GET", "POST"])
     @admin_required

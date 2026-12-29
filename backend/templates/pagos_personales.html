@@ -15,7 +15,7 @@
 <div class="dashboard-container"><div class="main-content">
   <div class="topbar"><div class="topbar-left"><h2>Pagos personales</h2></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
   <main class="content-area loan-page bank-page pay-page">
-    <p class="loan-private-note">🔒 Solo administradores. Lo pendiente cuenta como "Debo" en el balance y lo próximo a vencer sale en el dashboard; no toca ventas ni reportes.</p>
+    <p class="loan-private-note">🔒 Solo administradores. Lo pendiente cuenta como "Debo" en el balance y lo próximo a vencer sale en Personal; no toca ventas ni reportes.</p>
     {% if mensaje %}<div class="{{ 'form-error' if mensaje[1] else 'form-success' }}">{{ mensaje[0] }}</div>{% endif %}
 
     <section class="loan-summary">
