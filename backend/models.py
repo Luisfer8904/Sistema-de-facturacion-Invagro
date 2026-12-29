@@ -862,40 +862,6 @@ class PagoPersonal(db.Model):
     creado = db.Column(db.DateTime)
 
 
-class PagoRecurrente(db.Model):
-    """Pago que se repite (préstamo de la casa, internet...). saldo = lo que falta, si es préstamo."""
-    __tablename__ = "inva-pagos_recurrentes"
-    __table_args__ = {"extend_existing": True}
-
-    id = db.Column(db.Integer, primary_key=True)
-    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"))
-    nombre = db.Column(db.String(120), nullable=False)
-    categoria = db.Column(db.String(60))
-    monto = db.Column(db.Numeric(12, 2), nullable=False)
-    cada_meses = db.Column(db.Integer, nullable=False, default=1)
-    dia_pago = db.Column(db.Integer, nullable=False)
-    proximo_pago = db.Column(db.Date, nullable=False)
-    saldo = db.Column(db.Numeric(14, 2))
-    nota = db.Column(db.String(255))
-    creado = db.Column(db.DateTime)
-
-
-class PagoRecurrenteHecho(db.Model):
-    """Cada cuota pagada; guarda lo anterior para poder deshacer la última."""
-    __tablename__ = "inva-pagos_recurrentes_hechos"
-    __table_args__ = {"extend_existing": True}
-
-    id = db.Column(db.Integer, primary_key=True)
-    recurrente_id = db.Column(
-        db.Integer, db.ForeignKey("inva-pagos_recurrentes.id"), nullable=False
-    )
-    vencia = db.Column(db.Date, nullable=False)
-    fecha = db.Column(db.Date, nullable=False)
-    monto = db.Column(db.Numeric(12, 2), nullable=False)
-    saldo_anterior = db.Column(db.Numeric(14, 2))
-    creado = db.Column(db.DateTime)
-
-
 class FacturaCredito(db.Model):
     __tablename__ = "inva-facturas_credito"
     __table_args__ = {"extend_existing": True}

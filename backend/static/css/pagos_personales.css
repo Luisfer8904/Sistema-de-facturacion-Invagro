@@ -1,23 +1,14 @@
-/* Pagos personales y recurrentes: reutiliza prestamos.css y bancos.css */
-.pay-section{margin-top:18px;scroll-margin-top:80px}
+/* Pagos personales: reutiliza prestamos.css y bancos.css */
 .pay-card{border-left-color:#9fb8ab;scroll-margin-top:90px}
 .pay-card.is-soon{border-left-color:#e0952b}
 .pay-card.is-late{border-left-color:#d64545}
-.pay-card.is-paid{border-left-color:#2e8b57;opacity:.85}
 .pay-card:target{box-shadow:0 0 0 3px rgba(18,99,72,.25)}
 .pay-page .loan-summary .is-late{border-color:#f3c9c9;background:#fff6f6}
 .pay-page .loan-summary .is-late strong{color:#b42f2f}
-.pay-page .loan-form select{box-sizing:border-box;width:100%;height:42px;padding:0 10px;border:1px solid #d9e3dd;border-radius:10px;background:#fff;font:inherit;font-size:16px}
 .pay-page .loan-form label{align-self:end}
-.pay-now{margin-top:10px}
-.pay-now>summary,.pay-done{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:42px;border:0;border-radius:10px;background:#126348;color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
-.pay-now[open]>summary{margin-bottom:10px}
-.pay-done{margin-top:10px}
-.pay-help{display:block;margin-top:4px;color:#6b7a72;font-size:12px}
+.pay-done{margin-top:10px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:42px;border:0;border-radius:10px;background:#126348;color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
 .pay-check{display:flex;align-items:center;gap:8px;color:#23342c;font-size:14px;font-weight:700}
 .loan-form .pay-check input{width:20px;height:20px}
-.pay-history{margin-top:8px}
-.pay-history>summary{color:#53635b;font-size:13px;font-weight:700;cursor:pointer}
 .pay-link{padding:8px;border:0;background:none;color:#126348;font:inherit;font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer}
 .pay-paid{margin-top:12px}
 
