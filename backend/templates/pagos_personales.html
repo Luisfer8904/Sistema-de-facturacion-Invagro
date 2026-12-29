@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Pagos personales | Invagro{% endblock %}
+{% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/deudas.css?v=20261213" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229" />{% endblock %}
+{% macro money(v) %}L {{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+{% macro cuando(dias, fecha) %}{% if dias < 0 %}<b class="loan-tag late">Atrasado {{ -dias }} d</b>{% elif dias == 0 %}<b class="loan-tag soon">Hoy</b>{% elif dias == 1 %}<b class="loan-tag soon">Mañana</b>{% elif dias <= 5 %}<b class="loan-tag soon">En {{ dias }} días</b>{% else %}En {{ dias }} días{% endif %}{% endmacro %}
+{% macro campos_personal(p) %}
+  <label class="loan-span-2"><span>¿Qué es?</span><input name="concepto" maxlength="120" required placeholder="Libros, matrícula, regalo…" value="{{ p.concepto if p else '' }}" autocomplete="off"></label>
+  <label><span>Monto (L)</span><input name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00" value="{{ '%.2f'|format(p.monto) if p else '' }}"></label>
+  <label><span>Fecha de pago</span><input name="fecha" type="date" required value="{{ (p.fecha if p else hoy).isoformat() }}"></label>
+  <label><span>Categoría</span><input name="categoria" maxlength="60" placeholder="Opcional" list="pay-cats" value="{{ (p.categoria or '') if p else '' }}"></label>
+  <label><span>Nota</span><input name="nota" maxlength="255" placeholder="Opcional" value="{{ (p.nota or '') if p else '' }}"></label>
+{% endmacro %}
+{% macro campos_recurrente(r) %}
+  <label class="loan-span-2"><span>¿Qué pagas?</span><input name="nombre" maxlength="120" required placeholder="Préstamo de la casa, internet…" value="{{ r.nombre if r else '' }}" autocomplete="off"></label>
+  <label><span>Cuota (L)</span><input name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00" value="{{ '%.2f'|format(r.monto) if r else '' }}"></label>
+  <label><span>Se paga</span><select name="cada_meses">{% for meses, texto in frecuencias.items() %}<option value="{{ meses }}"{% if r and r.cada_meses == meses %} selected{% endif %}>{{ texto }}</option>{% endfor %}</select></label>
+  <label><span>Próximo pago</span><input name="proximo_pago" type="date" required value="{{ r.proximo_pago.isoformat() if r else '' }}"></label>
+  <label><span>Si es préstamo: cuánto falta (L)</span><input name="saldo" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Opcional" value="{{ '%.2f'|format(r.saldo) if r and r.saldo is not none else '' }}"></label>
+  <label><span>Categoría</span><input name="categoria" maxlength="60" placeholder="Opcional" list="pay-cats" value="{{ (r.categoria or '') if r else '' }}"></label>
+  <label><span>Nota</span><input name="nota" maxlength="255" placeholder="Opcional" value="{{ (r.nota or '') if r else '' }}"></label>
+{% endmacro %}
+{% block content %}
+<div class="dashboard-container"><div class="main-content">
+  <div class="topbar"><div class="topbar-left"><h2>Pagos personales</h2></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
+  <main class="content-area loan-page bank-page pay-page">
+    <p class="loan-private-note">🔒 Solo administradores. No toca ventas, reportes ni el balance; lo próximo a vencer sale en el dashboard.</p>
+    {% if mensaje %}<div class="{{ 'form-error' if mensaje[1] else 'form-success' }}">{{ mensaje[0] }}</div>{% endif %}
+
+    <section class="loan-summary">
+      <div class="loan-summary-main"><span>Por pagar este mes</span><strong>{{ money(total_mes) }}</strong></div>
+      <div class="{{ 'is-late' if total_atrasado else '' }}"><span>Atrasado</span><strong>{{ money(total_atrasado) }}</strong></div>
+      <div><span>Pagado este mes</span><strong>{{ money(pagado_mes) }}</strong></div>
+    </section>
+    <datalist id="pay-cats"><option value="Casa"><option value="Préstamo"><option value="Libros"><option value="Educación"><option value="Servicios"><option value="Salud"><option value="Vehículo"><option value="Seguro"><option value="Suscripción"></datalist>
+
+    <section class="loan-section pay-section" id="recurrentes">
+      <h3>🔁 Recurrentes y préstamos <small>{{ recurrentes|length }}</small></h3>
+      <p class="bank-hint">Lo que se repite: préstamo de la casa, internet, seguro. Al pagar, pasa solo a la siguiente fecha.</p>
+      <details class="loan-new"{% if abrir == 'recurrente' %} open{% endif %}>
+        <summary><span>+ Nuevo recurrente</span></summary>
+        <form method="post" action="{{ url_for('crear_pago_recurrente') }}" class="loan-form">
+          {{ campos_recurrente(none) }}
+          <button class="primary-button loan-span-2" type="submit">Guardar recurrente</button>
+        </form>
+      </details>
+      <div class="loan-list">
+        {% for x in recurrentes %}{% set r = x.r %}
+        <article class="bank-card pay-card{% if not x.activo %} is-paid{% elif x.dias < 0 %} is-late{% elif x.dias <= 5 %} is-soon{% endif %}" id="recurrente-{{ r.id }}">
+          <div class="loan-card-top">
+            <div class="loan-card-name"><strong>{{ r.nombre }}</strong><small>{{ x.frecuencia }}{% if r.categoria %} · {{ r.categoria }}{% endif %}</small></div>
+            <div class="loan-card-amount"><strong>{{ money(r.monto) }}</strong><small>cuota</small></div>
+          </div>
+          <div class="loan-card-meta">
+            {% if x.activo %}<span>Próximo: {{ r.proximo_pago.strftime('%d/%m/%Y') }}</span><span>{{ cuando(x.dias, r.proximo_pago) }}</span>{% else %}<span class="loan-tag paid">Terminado</span>{% endif %}
+          </div>
+          {% if r.saldo is not none and x.activo %}<p class="bank-note">Falta por pagar del préstamo: <b>{{ money(r.saldo) }}</b></p>{% endif %}
+          {% if r.nota %}<p class="bank-note">{{ r.nota }}</p>{% endif %}
+          {% if x.activo %}
+          <details class="loan-edit pay-now">
+            <summary>✓ Registrar pago</summary>
+            <form method="post" action="{{ url_for('pagar_pago_recurrente', recurrente_id=r.id) }}" class="loan-form">
+              <input type="hidden" name="vence" value="{{ r.proximo_pago.isoformat() }}">
+              <label><span>Monto pagado (L)</span><input name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" required value="{{ '%.2f'|format(r.monto) }}"></label>
+              <label><span>Fecha</span><input name="fecha" type="date" required value="{{ hoy.isoformat() }}"></label>
+              {% if r.saldo is not none %}<label class="loan-span-2"><span>Cuánto falta después de este pago (L)</span><input name="saldo" type="number" inputmode="decimal" step="0.01" min="0" required value="{{ '%.2f'|format([r.saldo - r.monto, 0]|max) }}"><small class="pay-help">Si la cuota lleva intereses, pon el saldo que te dice el banco.</small></label>{% endif %}
+              <button class="primary-button loan-span-2" type="submit">Guardar pago</button>
+            </form>
+          </details>
+          {% endif %}
+          <details class="loan-edit bank-edit">
+            <summary>✏️ Editar</summary>
+            <form method="post" action="{{ url_for('editar_pago_recurrente', recurrente_id=r.id) }}" class="loan-form">
+              {{ campos_recurrente(r) }}
+              <button class="primary-button loan-span-2" type="submit">Guardar cambios</button>
+            </form>
+            <form method="post" action="{{ url_for('eliminar_pago_recurrente', recurrente_id=r.id) }}" class="loan-delete bank-delete" onsubmit="return confirm('¿Eliminar este recurrente y su historial de pagos? Esto no se puede deshacer.');"><button type="submit">🗑️ Eliminar</button></form>
+          </details>
+          {% if x.hechos %}
+          <details class="pay-history">
+            <summary>Historial ({{ x.hechos|length }})</summary>
+            {% for h in x.hechos %}
+            <div class="loan-payment-row"><div><strong>{{ money(h.monto) }}</strong><small>Pagado {{ h.fecha.strftime('%d/%m/%Y') }} · cuota del {{ h.vencia.strftime('%d/%m/%Y') }}</small></div>
+              {% if loop.first %}<form method="post" action="{{ url_for('deshacer_pago_recurrente', recurrente_id=r.id) }}" onsubmit="return confirm('¿Deshacer este pago? La cuota vuelve a quedar pendiente.');"><input type="hidden" name="hecho_id" value="{{ h.id }}"><button class="pay-link" type="submit">Deshacer</button></form>{% endif %}
+            </div>
+            {% endfor %}
+          </details>
+          {% endif %}
+        </article>
+        {% else %}<p class="loan-empty">Agrega aquí el préstamo de la casa y lo que pagas cada mes.</p>{% endfor %}
+      </div>
+    </section>
+
+    <section class="loan-section pay-section" id="personales">
+      <h3>📚 Pagos personales <small>{{ pendientes|length }}</small></h3>
+      <p class="bank-hint">Pagos de una sola vez: libros, matrícula, un regalo.</p>
+      <details class="loan-new"{% if abrir == 'personal' %} open{% endif %}>
+        <summary><span>+ Nuevo pago personal</span></summary>
+        <form method="post" action="{{ url_for('crear_pago_personal') }}" class="loan-form">
+          {{ campos_personal(none) }}
+          <label class="loan-span-2 pay-check"><input type="checkbox" name="pagado" value="1"> Ya lo pagué</label>
+          <button class="primary-button loan-span-2" type="submit">Guardar pago</button>
+        </form>
+      </details>
+      <div class="loan-list">
+        {% for x in pendientes %}{% set p = x.p %}
+        <article class="bank-card pay-card{% if x.dias < 0 %} is-late{% elif x.dias <= 5 %} is-soon{% endif %}" id="pago-{{ p.id }}">
+          <div class="loan-card-top">
+            <div class="loan-card-name"><strong>{{ p.concepto }}</strong><small>{{ p.categoria or 'Pago personal' }}</small></div>
+            <div class="loan-card-amount"><strong>{{ money(p.monto) }}</strong></div>
+          </div>
+          <div class="loan-card-meta"><span>Pagar el {{ p.fecha.strftime('%d/%m/%Y') }}</span><span>{{ cuando(x.dias, p.fecha) }}</span></div>
+          {% if p.nota %}<p class="bank-note">{{ p.nota }}</p>{% endif %}
+          <form method="post" action="{{ url_for('pagar_pago_personal', pago_id=p.id) }}"><button class="primary-button pay-done" type="submit">✓ Ya lo pagué</button></form>
+          <details class="loan-edit bank-edit">
+            <summary>✏️ Editar</summary>
+            <form method="post" action="{{ url_for('editar_pago_personal', pago_id=p.id) }}" class="loan-form">
+              {{ campos_personal(p) }}
+              <button class="primary-button loan-span-2" type="submit">Guardar cambios</button>
+            </form>
+            <form method="post" action="{{ url_for('eliminar_pago_personal', pago_id=p.id) }}" class="loan-delete bank-delete" onsubmit="return confirm('¿Eliminar este pago? Esto no se puede deshacer.');"><button type="submit">🗑️ Eliminar</button></form>
+          </details>
+        </article>
+        {% else %}<p class="loan-empty">No tienes pagos personales pendientes.</p>{% endfor %}
+      </div>
+      {% if pagados %}
+      <details class="loan-paid-section pay-paid">
+        <summary><h3>Pagados <small>{{ pagados|length }}</small></h3></summary>
+        <div class="loan-card-panel">
+          {% for p in pagados %}
+          <div class="loan-payment-row"><div><strong>{{ p.concepto }} · {{ money(p.monto) }}</strong><small>Pagado {{ p.pagado_el.strftime('%d/%m/%Y') }}{% if p.categoria %} · {{ p.categoria }}{% endif %}{% if p.nota %} · {{ p.nota }}{% endif %}</small></div>
+            <form method="post" action="{{ url_for('pagar_pago_personal', pago_id=p.id) }}"><input type="hidden" name="deshacer" value="1"><button class="pay-link" type="submit">Deshacer</button></form>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+    </section>
+  </main>
+</div></div>
+{% endblock %}

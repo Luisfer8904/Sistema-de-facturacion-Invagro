@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Bancos | Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261221-eliminar" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" />{% endblock %}
 {% macro money(v) %}{{ "-" if (v or 0) < 0 }}L {{ "{:,.2f}".format((v or 0)|abs) }}{% endmacro %}
 {% block content %}
 <div class="dashboard-container"><div class="main-content">
@@ -51,7 +51,7 @@
             <button class="primary-button" type="submit">Actualizar saldo</button>
           </form>
           <details class="loan-edit bank-edit">
-            <summary><h3>Editar cuenta</h3></summary>
+            <summary>✏️ Editar cuenta</summary>
             <form method="post" action="{{ url_for('editar_banco', cuenta_id=c.id) }}" class="loan-form">
               <label><span>Banco</span><input name="banco" maxlength="80" required value="{{ c.banco }}" list="bank-names"></label>
               <label><span>Saldo (L)</span><input name="saldo" type="number" inputmode="decimal" step="0.01" required value="{{ '%.2f'|format(c.saldo) }}"></label>
@@ -104,7 +104,7 @@
             <button class="primary-button" type="submit">Actualizar saldo</button>
           </form>
           <details class="loan-edit bank-edit">
-            <summary><h3>Editar tarjeta</h3></summary>
+            <summary>✏️ Editar tarjeta</summary>
             <form method="post" action="{{ url_for('editar_tarjeta', tarjeta_id=t.id) }}" class="loan-form">
               <label><span>Banco</span><input name="banco" maxlength="80" required value="{{ t.banco }}" list="bank-names"></label>
               <label><span>Nombre</span><input name="nombre" maxlength="120" value="{{ t.nombre or '' }}"></label>

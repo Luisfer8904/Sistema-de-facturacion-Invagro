@@ -17,7 +17,9 @@
 .bank-quick input{flex:1;min-width:0;height:40px;padding:0 11px;border:1px solid #d9e3dd;border-radius:10px;font:inherit;font-size:16px}
 .bank-quick button{min-height:40px;white-space:nowrap}
 .bank-edit{margin-top:8px}
-.bank-edit>summary h3{display:flex;font-size:13px;color:#53635b}
+.bank-edit>summary{display:flex;align-items:center;justify-content:center;min-height:40px;border:1px solid #b9dcc8;border-radius:10px;background:#eef6ef;color:#126348;font-size:14px;font-weight:800}
+.bank-edit>summary:hover{background:#ddf1e6}
+.bank-edit[open]>summary{margin-bottom:10px}
 .bank-edit[open] .loan-form{margin-top:4px}
 .bank-page .loan-list{grid-template-columns:minmax(0,1fr)}
 .bank-card{min-width:0;box-sizing:border-box}

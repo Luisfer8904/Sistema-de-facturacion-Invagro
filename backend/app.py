@@ -55,6 +55,9 @@ from models import (
     AbonoDeudaPorPagar,
     CuentaBancaria,
     DeudaPorPagar,
+    PagoPersonal,
+    PagoRecurrente,
+    PagoRecurrenteHecho,
     TarjetaCredito,
     AjustesNegocio,
     AvesGranjaCliente,
@@ -6396,6 +6399,7 @@ def create_app():
             sales_current_month_total=sales_current_month_total,
             sales_month_change=sales_month_change,
             top_product_series=top_product_series,
+            proximos_pagos=_proximos_pagos(),
             balance=_balance_dashboard(
                 credito_total, cobros_personales_saldo, prestamos_dash, deudas_dash
             ),
@@ -10017,6 +10021,303 @@ def create_app():
                 "deuda_por_pagar_detalle", deuda_id=deuda.id, status="error"
             ))
         return redirect(url_for("deudas_por_pagar", status="deleted"))
+
+    # ===== Pagos personales y recurrentes (solo admins, lista compartida) =====
+    # Control privado: no toca ventas, reportes ni el balance.
+    PAGOS_P_MENSAJES = {
+        "created": ("Pago agregado.", False),
+        "updated": ("Cambios guardados.", False),
+        "deleted": ("Pago eliminado.", False),
+        "paid": ("Marcado como pagado.", False),
+        "undone": ("Pago deshecho.", False),
+        "already": ("Esa cuota ya estaba registrada.", True),
+        "invalid": ("Revisa los datos: nombre, monto y fecha válidos.", True),
+        "error": ("No se pudo guardar. Intenta de nuevo.", True),
+    }
+    PAGOS_P_FRECUENCIAS = {1: "Cada mes", 2: "Cada 2 meses", 3: "Cada 3 meses", 6: "Cada 6 meses", 12: "Cada año"}
+    PROXIMOS_PAGOS_DIAS = 30
+    MESES_CORTOS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+    def _pagos_p_volver(status, seccion=None, **extra):
+        return redirect(url_for("pagos_personales", status=status, _anchor=seccion, **extra))
+
+    def _pagos_p_guardar(status, seccion):
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            return _pagos_p_volver("error", seccion)
+        return _pagos_p_volver(status, seccion)
+
+    def _sumar_meses(fecha, meses, dia):
+        """Misma fecha varios meses después (el 31 pasa al último día en meses cortos)."""
+        total = fecha.year * 12 + fecha.month - 1 + meses
+        anio, mes = total // 12, total % 12 + 1
+        return fecha.replace(
+            year=anio, month=mes, day=min(dia, calendar.monthrange(anio, mes)[1])
+        )
+
+    def _recurrente_activo(r):
+        return r.saldo is None or r.saldo > 0
+
+    def _pago_personal_datos(form):
+        concepto = (form.get("concepto") or "").strip()[:120]
+        monto = _prestamo_decimal(form.get("monto"))
+        fecha = _prestamo_fecha(form.get("fecha"), requerido=True)
+        if not concepto or monto is None or monto <= 0 or not fecha:
+            return None
+        return {
+            "concepto": concepto,
+            "categoria": (form.get("categoria") or "").strip()[:60] or None,
+            "monto": monto,
+            "fecha": fecha,
+            "nota": (form.get("nota") or "").strip()[:255] or None,
+        }
+
+    def _pago_recurrente_datos(form):
+        nombre = (form.get("nombre") or "").strip()[:120]
+        monto = _prestamo_decimal(form.get("monto"))
+        proximo = _prestamo_fecha(form.get("proximo_pago"), requerido=True)
+        saldo_raw = (form.get("saldo") or "").strip()
+        saldo = _prestamo_decimal(saldo_raw) if saldo_raw else None
+        try:
+            cada_meses = int(form.get("cada_meses") or 1)
+        except ValueError:
+            return None
+        if (
+            not nombre
+            or monto is None
+            or monto <= 0
+            or not proximo
+            or cada_meses not in PAGOS_P_FRECUENCIAS
+            or (saldo_raw and (saldo is None or saldo < 0))
+        ):
+            return None
+        return {
+            "nombre": nombre,
+            "categoria": (form.get("categoria") or "").strip()[:60] or None,
+            "monto": monto,
+            "cada_meses": cada_meses,
+            "proximo_pago": proximo,
+            "saldo": saldo,
+            "nota": (form.get("nota") or "").strip()[:255] or None,
+        }
+
+    def _proximos_pagos():
+        """Todo lo que toca pagar pronto: recurrentes, personales, tarjetas y deudas."""
+        if not current_user_is_admin():
+            return None
+        hoy = _prestamo_hoy()
+        filas = []
+
+        def agregar(fecha, nombre, tipo, monto, url):
+            dias = (fecha - hoy).days
+            if dias <= PROXIMOS_PAGOS_DIAS:
+                filas.append({
+                    "fecha": fecha, "mes": MESES_CORTOS[fecha.month - 1], "dias": dias,
+                    "nombre": nombre, "tipo": tipo, "monto": monto or Decimal("0"), "url": url,
+                })
+
+        try:
+            for r in PagoRecurrente.query.all():
+                if _recurrente_activo(r):
+                    agregar(
+                        r.proximo_pago, r.nombre, r.categoria or "Recurrente", r.monto,
+                        url_for("pagos_personales", _anchor=f"recurrente-{r.id}"),
+                    )
+            for p in PagoPersonal.query.filter(PagoPersonal.pagado_el.is_(None)).all():
+                agregar(
+                    p.fecha, p.concepto, p.categoria or "Pago personal", p.monto,
+                    url_for("pagos_personales", _anchor=f"pago-{p.id}"),
+                )
+            for t in TarjetaCredito.query.filter(TarjetaCredito.saldo > 0).all():
+                dias = _dias_para_pago(t.dia_pago, hoy)
+                if dias is not None:
+                    agregar(
+                        hoy + timedelta(days=dias),
+                        f"{t.banco} · {t.nombre}" if t.nombre else t.banco,
+                        "Tarjeta de crédito", t.saldo, url_for("bancos", _anchor="tarjetas"),
+                    )
+            for d in DeudaPorPagar.query.filter(DeudaPorPagar.fecha_vencimiento.isnot(None)).all():
+                saldo = (d.monto or Decimal("0")) - _deuda_pagado(d.id)
+                if saldo > 0:
+                    agregar(
+                        d.fecha_vencimiento, d.acreedor, d.concepto or "Deuda por pagar", saldo,
+                        url_for("deuda_por_pagar_detalle", deuda_id=d.id),
+                    )
+        except SQLAlchemyError:
+            db.session.rollback()
+            return None
+        filas.sort(key=lambda f: (f["fecha"], f["nombre"]))
+        return {
+            "filas": filas,
+            "dias": PROXIMOS_PAGOS_DIAS,
+            "total": sum((f["monto"] for f in filas), Decimal("0")),
+            "vencidos": sum(1 for f in filas if f["dias"] < 0),
+        }
+
+    @app.get("/pagos-personales")
+    @admin_required
+    def pagos_personales():
+        hoy = _prestamo_hoy()
+        inicio_mes = hoy.replace(day=1)
+        fin_mes = hoy.replace(day=calendar.monthrange(hoy.year, hoy.month)[1])
+        hechos = {}
+        for h in PagoRecurrenteHecho.query.order_by(PagoRecurrenteHecho.id.desc()).all():
+            hechos.setdefault(h.recurrente_id, []).append(h)
+        recurrentes = [
+            {
+                "r": r,
+                "dias": (r.proximo_pago - hoy).days,
+                "activo": _recurrente_activo(r),
+                "frecuencia": PAGOS_P_FRECUENCIAS.get(r.cada_meses, ""),
+                "hechos": hechos.get(r.id, []),
+            }
+            for r in PagoRecurrente.query.order_by(
+                PagoRecurrente.proximo_pago, PagoRecurrente.id
+            ).all()
+        ]
+        recurrentes.sort(key=lambda x: not x["activo"])
+        personales = PagoPersonal.query.order_by(PagoPersonal.fecha, PagoPersonal.id).all()
+        pendientes = [
+            {"p": p, "dias": (p.fecha - hoy).days} for p in personales if not p.pagado_el
+        ]
+        pagados = sorted(
+            (p for p in personales if p.pagado_el),
+            key=lambda p: (p.pagado_el, p.id), reverse=True,
+        )
+        por_pagar = [(x["r"].proximo_pago, x["r"].monto) for x in recurrentes if x["activo"]]
+        por_pagar += [(x["p"].fecha, x["p"].monto) for x in pendientes]
+        cero = Decimal("0")
+        return render_template(
+            "pagos_personales.html",
+            user=session["user"],
+            recurrentes=recurrentes,
+            pendientes=pendientes,
+            pagados=pagados,
+            total_mes=sum((m for f, m in por_pagar if f <= fin_mes), cero),
+            total_atrasado=sum((m for f, m in por_pagar if f < hoy), cero),
+            pagado_mes=sum((p.monto for p in pagados if inicio_mes <= p.pagado_el <= fin_mes), cero)
+            + sum((h.monto for lista in hechos.values() for h in lista if inicio_mes <= h.fecha <= fin_mes), cero),
+            frecuencias=PAGOS_P_FRECUENCIAS,
+            hoy=hoy,
+            mensaje=PAGOS_P_MENSAJES.get((request.args.get("status") or "").strip()),
+            abrir=(request.args.get("nuevo") or "").strip(),
+        )
+
+    @app.post("/pagos-personales")
+    @admin_required
+    def crear_pago_personal():
+        datos = _pago_personal_datos(request.form)
+        if not datos:
+            return _pagos_p_volver("invalid", "personales", nuevo="personal")
+        db.session.add(PagoPersonal(
+            usuario_id=current_user_id(), creado=datetime.utcnow(),
+            pagado_el=datos["fecha"] if request.form.get("pagado") else None, **datos
+        ))
+        return _pagos_p_guardar("created", "personales")
+
+    @app.post("/pagos-personales/<int:pago_id>/edit")
+    @admin_required
+    def editar_pago_personal(pago_id):
+        pago = PagoPersonal.query.get_or_404(pago_id)
+        datos = _pago_personal_datos(request.form)
+        if not datos:
+            return _pagos_p_volver("invalid", "personales")
+        for campo, valor in datos.items():
+            setattr(pago, campo, valor)
+        return _pagos_p_guardar("updated", "personales")
+
+    @app.post("/pagos-personales/<int:pago_id>/pagar")
+    @admin_required
+    def pagar_pago_personal(pago_id):
+        pago = PagoPersonal.query.get_or_404(pago_id)
+        # El mismo botón marca como pagado o lo devuelve a pendiente
+        if request.form.get("deshacer"):
+            pago.pagado_el = None
+            return _pagos_p_guardar("undone", "personales")
+        pago.pagado_el = pago.pagado_el or _prestamo_hoy()
+        return _pagos_p_guardar("paid", "personales")
+
+    @app.post("/pagos-personales/<int:pago_id>/delete")
+    @admin_required
+    def eliminar_pago_personal(pago_id):
+        db.session.delete(PagoPersonal.query.get_or_404(pago_id))
+        return _pagos_p_guardar("deleted", "personales")
+
+    @app.post("/pagos-personales/recurrentes")
+    @admin_required
+    def crear_pago_recurrente():
+        datos = _pago_recurrente_datos(request.form)
+        if not datos:
+            return _pagos_p_volver("invalid", "recurrentes", nuevo="recurrente")
+        db.session.add(PagoRecurrente(
+            usuario_id=current_user_id(), creado=datetime.utcnow(),
+            dia_pago=datos["proximo_pago"].day, **datos
+        ))
+        return _pagos_p_guardar("created", "recurrentes")
+
+    @app.post("/pagos-personales/recurrentes/<int:recurrente_id>/edit")
+    @admin_required
+    def editar_pago_recurrente(recurrente_id):
+        r = PagoRecurrente.query.get_or_404(recurrente_id)
+        datos = _pago_recurrente_datos(request.form)
+        if not datos:
+            return _pagos_p_volver("invalid", "recurrentes")
+        if datos["proximo_pago"] != r.proximo_pago:
+            r.dia_pago = datos["proximo_pago"].day
+        for campo, valor in datos.items():
+            setattr(r, campo, valor)
+        return _pagos_p_guardar("updated", "recurrentes")
+
+    @app.post("/pagos-personales/recurrentes/<int:recurrente_id>/pagar")
+    @admin_required
+    def pagar_pago_recurrente(recurrente_id):
+        r = PagoRecurrente.query.with_for_update().filter_by(id=recurrente_id).first_or_404()
+        # Evita registrar dos veces la misma cuota (doble toque o página vieja)
+        if request.form.get("vence") != r.proximo_pago.isoformat():
+            db.session.rollback()
+            return _pagos_p_volver("already", "recurrentes")
+        monto = _prestamo_decimal(request.form.get("monto"))
+        fecha = _prestamo_fecha(request.form.get("fecha"), requerido=True)
+        saldo_raw = (request.form.get("saldo") or "").strip()
+        saldo = _prestamo_decimal(saldo_raw) if saldo_raw else None
+        if monto is None or monto <= 0 or not fecha or (saldo_raw and (saldo is None or saldo < 0)):
+            db.session.rollback()
+            return _pagos_p_volver("invalid", "recurrentes")
+        db.session.add(PagoRecurrenteHecho(
+            recurrente_id=r.id, vencia=r.proximo_pago, fecha=fecha, monto=monto,
+            saldo_anterior=r.saldo, creado=datetime.utcnow(),
+        ))
+        r.proximo_pago = _sumar_meses(r.proximo_pago, r.cada_meses, r.dia_pago)
+        if r.saldo is not None and saldo is not None:
+            r.saldo = saldo
+        return _pagos_p_guardar("paid", "recurrentes")
+
+    @app.post("/pagos-personales/recurrentes/<int:recurrente_id>/deshacer")
+    @admin_required
+    def deshacer_pago_recurrente(recurrente_id):
+        r = PagoRecurrente.query.get_or_404(recurrente_id)
+        ultimo = (
+            PagoRecurrenteHecho.query.filter_by(recurrente_id=r.id)
+            .order_by(PagoRecurrenteHecho.id.desc())
+            .first_or_404()
+        )
+        if request.form.get("hecho_id") != str(ultimo.id):
+            return _pagos_p_volver("error", "recurrentes")
+        r.proximo_pago = ultimo.vencia
+        if ultimo.saldo_anterior is not None:
+            r.saldo = ultimo.saldo_anterior
+        db.session.delete(ultimo)
+        return _pagos_p_guardar("undone", "recurrentes")
+
+    @app.post("/pagos-personales/recurrentes/<int:recurrente_id>/delete")
+    @admin_required
+    def eliminar_pago_recurrente(recurrente_id):
+        r = PagoRecurrente.query.get_or_404(recurrente_id)
+        PagoRecurrenteHecho.query.filter_by(recurrente_id=r.id).delete(synchronize_session=False)
+        db.session.delete(r)
+        return _pagos_p_guardar("deleted", "recurrentes")
 
     # ===== Bancos: cuentas y saldos (solo admins, lista compartida) =====
     BANCO_MENSAJES = {

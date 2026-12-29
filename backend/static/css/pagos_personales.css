@@ -1,0 +1,48 @@
+/* Pagos personales y recurrentes: reutiliza prestamos.css y bancos.css */
+.pay-section{margin-top:18px;scroll-margin-top:80px}
+.pay-card{border-left-color:#9fb8ab;scroll-margin-top:90px}
+.pay-card.is-soon{border-left-color:#e0952b}
+.pay-card.is-late{border-left-color:#d64545}
+.pay-card.is-paid{border-left-color:#2e8b57;opacity:.85}
+.pay-card:target{box-shadow:0 0 0 3px rgba(18,99,72,.25)}
+.pay-page .loan-summary .is-late{border-color:#f3c9c9;background:#fff6f6}
+.pay-page .loan-summary .is-late strong{color:#b42f2f}
+.pay-page .loan-form select{box-sizing:border-box;width:100%;height:42px;padding:0 10px;border:1px solid #d9e3dd;border-radius:10px;background:#fff;font:inherit;font-size:16px}
+.pay-page .loan-form label{align-self:end}
+.pay-now{margin-top:10px}
+.pay-now>summary,.pay-done{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:42px;border:0;border-radius:10px;background:#126348;color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.pay-now[open]>summary{margin-bottom:10px}
+.pay-done{margin-top:10px}
+.pay-help{display:block;margin-top:4px;color:#6b7a72;font-size:12px}
+.pay-check{display:flex;align-items:center;gap:8px;color:#23342c;font-size:14px;font-weight:700}
+.loan-form .pay-check input{width:20px;height:20px}
+.pay-history{margin-top:8px}
+.pay-history>summary{color:#53635b;font-size:13px;font-weight:700;cursor:pointer}
+.pay-link{padding:8px;border:0;background:none;color:#126348;font:inherit;font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer}
+.pay-paid{margin-top:12px}
+
+/* Bloque del dashboard */
+.next-pay{margin-bottom:18px;padding:16px 18px;border:1px solid #e1e8e4;border-radius:18px;background:#fff}
+.next-pay-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.next-pay-head h3{margin:2px 0 0;color:#1c3027;font-size:18px}
+.next-pay-head .secondary-button{flex:0 0 auto}
+.next-pay-late{margin:4px 0 0;color:#b42f2f;font-size:13px;font-weight:700}
+.next-pay-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;margin-top:12px}
+.next-pay-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 12px;border:1px solid #edf1ef;border-left:4px solid #9fb8ab;border-radius:10px;color:inherit;text-decoration:none}
+.next-pay-row:hover{background:#f6fbf8}
+.next-pay-row.is-soon{border-left-color:#e0952b;background:#fffaf0}
+.next-pay-row.is-late{border-left-color:#d64545;background:#fff6f6}
+.next-pay-row b,.next-pay-row strong,.next-pay-row small{display:block}
+.next-pay-row small{color:#6b7a72;font-size:12px}
+.next-pay-row.is-late .next-pay-amount small{color:#b42f2f;font-weight:700}
+.next-pay-row.is-soon .next-pay-amount small{color:#9a5800;font-weight:700}
+.next-pay-date{text-align:center}
+.next-pay-date b{color:#1c3027;font-size:20px;line-height:1.1}
+.next-pay-name strong{overflow:hidden;color:#1f3c30;font-size:14.5px;text-overflow:ellipsis;white-space:nowrap}
+.next-pay-amount{text-align:right;white-space:nowrap}
+.next-pay-amount strong{color:#1c3027;font-size:14.5px}
+@media(max-width:720px){
+  .next-pay{padding:12px 14px}
+  .next-pay-list{grid-template-columns:minmax(0,1fr)}
+  .next-pay-head .secondary-button{padding:6px 12px;font-size:13px}
+}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Dashboard | Sistema de Facturacion Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/balance.css?v=20261221" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" />{% endblock %}
 {% block content %}
   <div class="dashboard-container">
     <aside class="sidebar">
@@ -57,6 +57,30 @@
             </div>
           </div>
         </section>
+
+        {% if proximos_pagos is not none %}
+        <section class="next-pay" aria-label="Próximos pagos">
+          <div class="next-pay-head">
+            <div>
+              <span class="section-kicker">🗓️ Próximos pagos</span>
+              <h3>{% if proximos_pagos.filas %}L {{ "{:,.2f}".format(proximos_pagos.total) }} en {{ proximos_pagos.dias }} días{% else %}Nada por pagar en {{ proximos_pagos.dias }} días{% endif %}</h3>
+              {% if proximos_pagos.vencidos %}<p class="next-pay-late">{{ proximos_pagos.vencidos }} {{ 'pago atrasado' if proximos_pagos.vencidos == 1 else 'pagos atrasados' }}</p>{% endif %}
+            </div>
+            <a class="secondary-button" href="/pagos-personales">Pagos personales</a>
+          </div>
+          {% if proximos_pagos.filas %}
+          <div class="next-pay-list">
+            {% for p in proximos_pagos.filas %}
+            <a class="next-pay-row{% if p.dias < 0 %} is-late{% elif p.dias <= 5 %} is-soon{% endif %}" href="{{ p.url }}">
+              <span class="next-pay-date"><b>{{ p.fecha.day }}</b><small>{{ p.mes }}</small></span>
+              <span class="next-pay-name"><strong>{{ p.nombre }}</strong><small>{{ p.tipo }}</small></span>
+              <span class="next-pay-amount"><strong>L {{ "{:,.2f}".format(p.monto) }}</strong><small>{% if p.dias < 0 %}Atrasado {{ -p.dias }} d{% elif p.dias == 0 %}Hoy{% elif p.dias == 1 %}Mañana{% else %}En {{ p.dias }} días{% endif %}</small></span>
+            </a>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </section>
+        {% endif %}
 
         {% if balance %}
         {% macro L(v) %}{{ "-" if (v or 0) < 0 }}L {{ "{:,.2f}".format((v or 0)|abs) }}{% endmacro %}
