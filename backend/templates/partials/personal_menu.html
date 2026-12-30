@@ -1,0 +1,4 @@
+{% from "partials/personal_secciones.html" import SECCIONES %}
+<nav class="personal-menu" aria-label="Secciones personales">
+  {% for clave, url, icono, nombre in SECCIONES %}<a href="{{ url }}"{% if clave == seccion %} aria-current="page"{% endif %}><span aria-hidden="true">{{ icono }}</span> {{ nombre }}</a>{% endfor %}
+</nav>

@@ -12,7 +12,7 @@
       <h3>Conectado a {{ c.correo }}</h3>
       <p>Desde Personal puedes abrir tus correos y mandarlos a la papelera de Gmail, donde se recuperan por 30 días. Si no puedes abrirlos aquí, toca “Volver a conectar” y acepta el permiso nuevo.</p>
       <div class="access-actions">
-        <a class="primary-button" href="{{ url_for('mi_panel') }}#correos">Ver mis correos</a>
+        <a class="primary-button" href="{{ url_for('mi_panel_correos') }}">Ver mis correos</a>
         <form method="post" action="{{ url_for('correos_conectar') }}"><button class="secondary-button" type="submit">Volver a conectar</button></form>
         <form method="post" action="{{ url_for('correos_desconectar') }}" onsubmit="return confirm('¿Desconectar Gmail? Tendrás que conectarlo de nuevo para ver los correos aquí.');"><button class="secondary-button" type="submit">Desconectar</button></form>
       </div>

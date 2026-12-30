@@ -140,12 +140,9 @@
     enlace.append(crear("strong", c.de), crear("small", c.asunto));
     const lado = crear("span", "", "agenda-side");
     const anotar = boton("Anotar", "mail-note", () => {
-      const nuevo = $("agenda-nuevo");
-      const titulo = nuevo.querySelector("[name=titulo]");
-      nuevo.open = true;
-      titulo.value = `${c.asunto} (${c.de})`.slice(0, 160);
-      nuevo.scrollIntoView({ block: "center" });
-      titulo.focus();
+      // Se pasa por sessionStorage para no dejar el asunto en la dirección
+      try { sessionStorage.setItem("invagro-anotar", `${c.asunto} (${c.de})`.slice(0, 160)); } catch (e) { /* sin almacenamiento */ }
+      window.location.assign("/mi-panel/calendario?nuevo=1");
     });
     anotar.setAttribute("aria-label", `Anotar en la agenda: ${c.asunto}`);
     lado.append(crear("b", cuando(c.fecha)), anotar);

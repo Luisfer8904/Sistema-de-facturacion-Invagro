@@ -302,7 +302,7 @@ def registrar(app):
         if not guardar():
             return fallo
         # Si ya estaba adentro con contraseña, viene de Personal a ver sus correos
-        destino = "mi_panel" if session.get("user_id") == user.id else "dashboard"
+        destino = "mi_panel_correos" if session.get("user_id") == user.id else "dashboard"
         abrir_sesion(user, passkey.id)
         return jsonify(url=url_for(destino))
 
@@ -478,7 +478,7 @@ def registrar(app):
         c.correo, c.conectado = correo[:255], datetime.utcnow()
         if not guardar():
             return redirect(url_for("correos_config", status="error"))
-        return redirect(url_for("mi_panel", status="gmail"))
+        return redirect(url_for("mi_panel_correos", status="gmail"))
 
     @app.post("/mi-panel/correos/desconectar")
     @admin_required

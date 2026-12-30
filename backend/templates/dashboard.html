@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Dashboard | Sistema de Facturacion Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/balance.css?v=20261221" />{% endblock %}
 {% block content %}
   <div class="dashboard-container">
     <aside class="sidebar">
@@ -56,6 +57,8 @@
             </div>
           </div>
         </section>
+
+        {% include "partials/balance.html" %}
 
         <section class="dashboard-overview-card">
           <article class="sales-chart-card">

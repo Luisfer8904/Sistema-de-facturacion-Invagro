@@ -1,8 +1,8 @@
 /* Personal: agenda + balance + próximos pagos (reutiliza prestamos, bancos, balance y pagos) */
 .my-panel{display:grid;align-content:start;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start;gap:18px}
 .my-panel>.form-error,.my-panel>.form-success{grid-column:1/-1;margin:0}
-.my-panel-money,.my-panel-day{min-width:0}
-.my-panel-day{display:grid;gap:18px}
+.my-panel>*{min-width:0}
+.my-panel.is-single{grid-template-columns:minmax(0,860px)}
 .mail-card{scroll-margin-top:90px}
 .mail-card .agenda-head{margin-bottom:8px}
 .mail-card .agenda-head a,.mail-card .agenda-free a{color:#126348;font-size:13px;font-weight:700}
@@ -81,5 +81,5 @@
 .agenda-done{margin-top:16px}
 .agenda-done .pay-link{white-space:nowrap}
 .my-panel .next-pay-list,.my-panel .balance-grid{grid-template-columns:minmax(0,1fr)}
-@media(max-width:1000px){.my-panel{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:720px){.my-panel-links a{flex:1 1 auto;padding:0 10px;font-size:14px;white-space:nowrap}.my-panel,.my-panel-day{gap:12px}.agenda{padding:14px}.agenda-week{gap:4px}}
+@media(max-width:1000px){.my-panel,.my-panel.is-single{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.my-panel-links a{flex:1 1 auto;padding:0 10px;font-size:14px;white-space:nowrap}.my-panel{gap:12px}.agenda{padding:14px}.agenda-week{gap:4px}}

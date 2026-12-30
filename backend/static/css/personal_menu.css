@@ -1,0 +1,14 @@
+/* Menú de Personal: botones grandes en la entrada y barra arriba de cada sección */
+.personal-tiles{display:grid;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.personal-tiles a{display:flex;align-items:center;gap:14px;min-height:92px;padding:18px;border:1px solid #e1e8e4;border-radius:18px;background:#fff;color:#1c3027;text-decoration:none}
+.personal-tiles a:hover{border-color:#126348;background:#f1f8f4}
+.personal-tile-icon{display:grid;flex:0 0 auto;place-items:center;width:56px;height:56px;border-radius:16px;background:#e7f3ec;font-size:27px}
+.personal-tile-text{min-width:0}
+.personal-tile-text strong{display:block;font-size:19px}
+.personal-tile-text small{display:block;margin-top:2px;color:#53635b;font-size:13.5px}
+.personal-menu+.loan-private-note{margin-top:12px}
+.personal-menu{display:flex;grid-column:1/-1;gap:6px;padding:5px;border-radius:16px;background:#e4ece7}
+.personal-menu a{display:flex;flex:1 1 0;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:44px;padding:0 8px;border-radius:12px;color:#1f3c30;font-size:15px;font-weight:700;text-decoration:none;white-space:nowrap}
+.personal-menu a:hover{background:#f1f8f4}
+.personal-menu a[aria-current=page]{background:#fff;color:#126348;box-shadow:0 1px 4px rgba(13,59,46,.16)}
+@media(max-width:720px){.personal-tiles{gap:10px}.personal-tiles a{min-height:84px;padding:14px}.personal-menu{gap:3px;padding:4px}.personal-menu a{gap:5px;padding:0 4px;font-size:13.5px}}

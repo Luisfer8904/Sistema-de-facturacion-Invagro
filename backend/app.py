@@ -6398,6 +6398,7 @@ def create_app():
             sales_current_month_total=sales_current_month_total,
             sales_month_change=sales_month_change,
             top_product_series=top_product_series,
+            balance=_balance_general(),
         )
 
     @app.get("/dashboard-aves")
@@ -10327,7 +10328,7 @@ def create_app():
         except SQLAlchemyError:
             db.session.rollback()
             status = "error"
-        return redirect(url_for("mi_panel", status=status))
+        return redirect(url_for("mi_panel_calendario", status=status))
 
     def _agenda_datos(form):
         titulo = (form.get("titulo") or "").strip()[:160]
@@ -10407,9 +10408,68 @@ def create_app():
         # Hoy se muestra siempre, aunque esté libre
         return tira, [g for g in grupos if g["citas"] or g["pagos"] or g["clase"] == "is-today"]
 
+    def _mi_panel_mensaje():
+        return AGENDA_MENSAJES.get((request.args.get("status") or "").strip())
+
     @app.get("/mi-panel")
     @admin_required
     def mi_panel():
+        """Entrada de Personal: el menú, con un resumen corto de cada sección."""
+        hoy = _prestamo_hoy()
+        fechas = [
+            fecha for (fecha,) in db.session.query(AgendaPersonal.fecha).filter(
+                AgendaPersonal.usuario_id == current_user_id(),
+                AgendaPersonal.hecho_el.is_(None),
+                AgendaPersonal.fecha <= hoy,
+            )
+        ]
+        proximos = _proximos_pagos()
+        balance = _balance_general()
+        para_hoy = sum(f == hoy for f in fechas)
+        atrasadas = len(fechas) - para_hoy
+        calendario = [f"{para_hoy} para hoy" if para_hoy else "Nada para hoy"]
+        if atrasadas:
+            calendario.append(f"{atrasadas} sin hacer de días anteriores")
+        finanzas = []
+        if balance:
+            signo = "-" if balance["balance"] < 0 else ""
+            finanzas.append(f"Balance {signo}L {abs(balance['balance']):,.2f}")
+        if proximos and proximos["filas"]:
+            finanzas.append(f"Por pagar L {proximos['total']:,.2f} en {proximos['dias']} días")
+        return render_template(
+            "mi_panel.html",
+            user=session["user"],
+            resumen={
+                "correos": ["Tus correos sin leer de Gmail"],
+                "finanzas": finanzas,
+                "calendario": calendario,
+            },
+        )
+
+    @app.get("/mi-panel/bandeja")
+    @admin_required
+    def mi_panel_correos():
+        return render_template(
+            "mi_panel_correos.html",
+            user=session["user"],
+            hoy=_prestamo_hoy(),
+            correos=app.extensions["estado_correos"](),
+            mensaje=_mi_panel_mensaje(),
+        )
+
+    @app.get("/mi-panel/finanzas")
+    @admin_required
+    def mi_panel_finanzas():
+        return render_template(
+            "mi_panel_finanzas.html",
+            user=session["user"],
+            balance=_balance_general(),
+            proximos_pagos=_proximos_pagos(),
+        )
+
+    @app.get("/mi-panel/calendario")
+    @admin_required
+    def mi_panel_calendario():
         hoy = _prestamo_hoy()
         items = AgendaPersonal.query.filter_by(usuario_id=current_user_id()).all()
         pendientes = sorted(
@@ -10425,16 +10485,13 @@ def create_app():
         proximos = _proximos_pagos()
         tira, grupos = _agenda_grupos(pendientes, proximos["filas"] if proximos else [], hoy)
         return render_template(
-            "mi_panel.html",
+            "mi_panel_calendario.html",
             user=session["user"],
             hoy=hoy,
             tira=tira,
             grupos=grupos,
             hechos=hechos,
-            proximos_pagos=proximos,
-            balance=_balance_general(),
-            correos=app.extensions["estado_correos"](),
-            mensaje=AGENDA_MENSAJES.get((request.args.get("status") or "").strip()),
+            mensaje=_mi_panel_mensaje(),
             abrir_nuevo=request.args.get("nuevo") == "1",
         )
 
@@ -10443,7 +10500,7 @@ def create_app():
     def crear_agenda():
         datos = _agenda_datos(request.form)
         if not datos:
-            return redirect(url_for("mi_panel", status="invalid", nuevo=1))
+            return redirect(url_for("mi_panel_calendario", status="invalid", nuevo=1))
         db.session.add(AgendaPersonal(
             usuario_id=current_user_id(), creado=datetime.utcnow(), **datos
         ))
@@ -10455,7 +10512,7 @@ def create_app():
         item = _agenda_item(item_id)
         datos = _agenda_datos(request.form)
         if not datos:
-            return redirect(url_for("mi_panel", status="invalid"))
+            return redirect(url_for("mi_panel_calendario", status="invalid"))
         for campo, valor in datos.items():
             setattr(item, campo, valor)
         return _agenda_guardar("updated")
