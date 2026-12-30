@@ -163,19 +163,40 @@
     return fila;
   };
 
-  const cargar = async () => {
+  const cajas = [...document.querySelectorAll("[data-caja]")];
+  let caja = "principal";
+  const cargar = async (pagina, verMas) => {
+    const pedida = caja;
     try {
-      const { correos, completo } = await pedir("");
+      const { correos, completo, siguiente } = await pedir(`?caja=${caja}${pagina ? `&pagina=${encodeURIComponent(pagina)}` : ""}`);
+      if (pedida !== caja) return; // cambió de pestaña mientras cargaba
       const filas = correos.map((c) => crearFila(c, completo));
-      if (!filas.length) filas.push(crear("p", "No tienes correos sin leer.", "agenda-free"));
-      if (!completo) filas.unshift(reconectar("Para leerlos y eliminarlos aquí, Google pide un permiso nuevo."));
-      lista.replaceChildren(...filas);
+      if (!pagina && !filas.length) filas.push(crear("p", "No tienes correos sin leer aquí.", "agenda-free"));
+      if (!pagina && !completo) filas.unshift(reconectar("Para leerlos y eliminarlos aquí, Google pide un permiso nuevo."));
+      if (siguiente) {
+        const mas = boton("Ver más", "secondary-button mail-more", () => {
+          mas.disabled = true;
+          mas.textContent = "Cargando…";
+          cargar(siguiente, mas);
+        });
+        filas.push(mas);
+      }
+      if (verMas) verMas.replaceWith(...filas);
+      else lista.replaceChildren(...filas);
     } catch (e) {
+      if (pedida !== caja) return;
       const aviso = motivo(e);
-      if (e.message !== "conectar") aviso.append(boton("Intentar de nuevo", "mail-note", cargar));
-      lista.replaceChildren(aviso);
+      if (e.message !== "conectar") aviso.append(boton("Intentar de nuevo", "mail-note", () => cargar(pagina, pagina ? aviso : null)));
+      if (verMas) verMas.replaceWith(aviso);
+      else lista.replaceChildren(aviso);
     }
   };
+  cajas.forEach((b) => b.addEventListener("click", () => {
+    caja = b.dataset.caja;
+    cajas.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    lista.replaceChildren(crear("p", "Buscando tus correos…", "agenda-free"));
+    cargar();
+  }));
 
   $("mail-cerrar").addEventListener("click", () => visor.close());
   visor.addEventListener("click", (e) => { if (e.target === visor) visor.close(); });

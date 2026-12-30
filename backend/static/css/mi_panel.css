@@ -10,6 +10,10 @@
 .mail-text{margin:0 0 12px;color:#53635b;font-size:14.5px}
 .mail-card .form-error{margin:12px 0 0}.mail-card [hidden]{display:none}
 .mail-note{padding:4px 0 4px 10px;border:0;background:none;color:#126348;font:inherit;font-size:12.5px;font-weight:700;text-decoration:underline;cursor:pointer}
+.mail-tabs{display:flex;gap:8px;margin-bottom:10px}
+.mail-tabs button{min-height:40px;padding:0 14px;border:1px solid #cfe0d6;border-radius:999px;background:#fff;color:#1f3c30;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.mail-tabs button[aria-pressed=true]{border-color:#126348;background:#126348;color:#fff}
+.mail-more{width:100%;margin:10px 0 0}
 .mail-row,.mail-gone{flex-wrap:wrap}
 .mail-row.is-read{opacity:.6}
 .mail-row.is-busy{opacity:.4;pointer-events:none}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Personal | Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229-una-lista" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" /><link rel="stylesheet" href="/static/css/mi_panel.css?v=20261230-leer" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229-una-lista" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" /><link rel="stylesheet" href="/static/css/mi_panel.css?v=20261230-cajas" />{% endblock %}
 {% macro campos(i) %}
   <label class="loan-span-2"><span>¿Qué tienes que hacer?</span><input name="titulo" maxlength="160" required placeholder="Cita con el dentista, llamar a…" value="{{ i.titulo if i else '' }}" autocomplete="off"></label>
   <label><span>Fecha (opcional)</span><input name="fecha" type="date" value="{{ (i.fecha.isoformat() if i.fecha else '') if i else hoy.isoformat() }}"></label>
@@ -87,6 +87,7 @@
     <section class="agenda mail-card" id="correos" aria-label="Correos">
       <div class="agenda-head"><span class="section-kicker">✉️ Correos sin leer</span>{% if correos == 'conectado' %}<a href="/mi-panel/correos/conectar">Ajustes</a>{% endif %}</div>
       {% if correos == 'conectado' %}
+      <div class="mail-tabs"><button type="button" data-caja="principal" aria-pressed="true">Principal</button><button type="button" data-caja="notificaciones" aria-pressed="false">Notificaciones</button></div>
       <div id="mail-list" data-hoy="{{ hoy.isoformat() }}" aria-live="polite"><p class="agenda-free">Buscando tus correos…</p></div>
       {% elif correos == 'sin_conectar' %}
       <p class="mail-text">Conecta tu Gmail para ver aquí quién te escribió y el asunto.</p>
@@ -210,6 +211,6 @@
     <a class="secondary-button" id="mail-gmail" target="_blank" rel="noopener">Abrir en Gmail</a>
   </footer>
 </dialog>
-<script src="/static/js/correos.js?v=20261230"></script>
+<script src="/static/js/correos.js?v=20261230-2"></script>
 {% endif %}
 {% endblock %}

@@ -80,7 +80,12 @@ GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me"
 GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
 SITIO = "https://invagrohn.com"
 ESPERA = (4, 6)  # segundos: conectar, responder
-RUIDO = {"CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_FORUMS", "SPAM", "TRASH"}
+POR_PAGINA = 10
+# Pestañas de Gmail que se muestran: (nombre en la búsqueda, etiqueta)
+CAJAS = {
+    "principal": ("primary", "CATEGORY_PERSONAL"),
+    "notificaciones": ("updates", "CATEGORY_UPDATES"),
+}
 
 
 MAX_CUERPO = 1_500_000  # letras; un correo más grande se abre en Gmail
@@ -183,26 +188,27 @@ def leer_correo(token, id_correo, correo):
     }
 
 
-def leer_correos(token, correo, maximo=8):
-    """Últimos correos sin leer de la bandeja, sin promociones ni redes."""
-    lista = _gmail(token, "/messages", [
-        ("labelIds", "INBOX"), ("labelIds", "UNREAD"), ("maxResults", 20),
-    ]).get("messages", [])
+def leer_correos(token, correo, completo, caja="principal", pagina=None):
+    """Una página de correos sin leer de la bandeja, igual que la pestaña de Gmail."""
+    busqueda, etiqueta = CAJAS[caja]
+    if completo:
+        filtro = [("q", f"in:inbox is:unread category:{busqueda}")]
+    else:  # el permiso viejo no deja buscar, solo filtrar por etiqueta
+        filtro = [("labelIds", "INBOX"), ("labelIds", "UNREAD"), ("labelIds", etiqueta)]
+    datos = _gmail(token, "/messages", filtro + [("maxResults", POR_PAGINA)] + ([("pageToken", pagina)] if pagina else []))
 
     def detalle(m):
-        return _gmail(token, f"/messages/{m['id']}", [
-            ("format", "metadata"), ("metadataHeaders", "From"), ("metadataHeaders", "Subject"),
-        ])
+        try:
+            return _gmail(token, f"/messages/{m['id']}", [
+                ("format", "metadata"), ("metadataHeaders", "From"), ("metadataHeaders", "Subject"),
+            ])
+        except CorreoNoExiste:
+            return None  # lo borraron mientras se armaba la lista
 
     with ThreadPoolExecutor(max_workers=5) as grupo:
-        mensajes = list(grupo.map(detalle, lista))
-    filas = []
-    for m in mensajes:
-        if RUIDO & set(m.get("labelIds", [])):
-            continue
-        filas.append(_resumen(m, correo))
-    filas.sort(key=lambda f: f["fecha"], reverse=True)
-    return filas[:maximo]
+        mensajes = [m for m in grupo.map(detalle, datos.get("messages", [])) if m]
+    filas = sorted((_resumen(m, correo) for m in mensajes), key=lambda f: f["fecha"], reverse=True)
+    return {"correos": filas, "siguiente": datos.get("nextPageToken"), "completo": completo}
 
 
 # ---------- Rutas ----------
@@ -515,9 +521,10 @@ def registrar(app):
     @admin_required
     def correos_lista():
         """Lo pide la página después de cargar, para que Gmail no la haga lenta."""
-        return con_gmail(lambda token, completo, correo: {
-            "correos": leer_correos(token, correo), "completo": completo,
-        })
+        caja, pagina = request.args.get("caja", "principal"), request.args.get("pagina", "")
+        if caja not in CAJAS or not re.fullmatch(r"[\w-]{0,200}", pagina):
+            return jsonify(error="no_existe"), 404
+        return con_gmail(lambda token, completo, correo: leer_correos(token, correo, completo, caja, pagina))
 
     @app.get("/mi-panel/correos/<id_correo>")
     @admin_required
