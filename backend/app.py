@@ -113,6 +113,7 @@ from auth_helpers import (
     login_required,
     role_required,
 )
+import seguridad_correo
 
 
 def create_app():
@@ -3165,6 +3166,11 @@ def create_app():
                     error="Esta cuenta ya no tiene acceso. El sistema es de uso personal.",
                     portal=portal_target,
                 )
+
+            if portal_target == "interno":
+                pedir = app.extensions["pedir_segundo_paso"](user, remember)
+                if pedir:
+                    return pedir
 
             session.permanent = remember
             session["user"] = (
@@ -10315,6 +10321,7 @@ def create_app():
         "undone": ("Devuelto a pendientes.", False),
         "invalid": ("Revisa los datos: escribe qué es, y si pones hora, pon también la fecha.", True),
         "error": ("No se pudo guardar. Intenta de nuevo.", True),
+        "gmail": ("Gmail conectado. Tus correos sin leer salen aquí abajo.", False),
     }
     DIAS_SEMANA = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 
@@ -10430,6 +10437,7 @@ def create_app():
             hechos=hechos,
             proximos_pagos=proximos,
             balance=_balance_general(),
+            correos=app.extensions["estado_correos"](),
             mensaje=AGENDA_MENSAJES.get((request.args.get("status") or "").strip()),
             abrir_nuevo=request.args.get("nuevo") == "1",
         )
@@ -11588,6 +11596,8 @@ def create_app():
         except Exception as exc:
             app.logger.exception("Chat error")
             return jsonify({"error": f"No se pudo procesar la consulta: {exc}"}), 500
+
+    seguridad_correo.registrar(app)
 
     @app.get("/health")
     def health_check():

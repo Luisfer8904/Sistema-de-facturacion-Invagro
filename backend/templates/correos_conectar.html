@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Conectar Gmail | Invagro{% endblock %}
+{% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/acceso.css?v=20261230" />{% endblock %}
+{% block content %}
+<div class="dashboard-container"><div class="main-content">
+  <div class="topbar"><div class="topbar-left"><h2>Conectar Gmail</h2></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
+  <main class="content-area loan-page access-page">
+    {% if mensaje %}<div class="{{ 'form-error' if mensaje[1] else 'form-success' }}">{{ mensaje[0] }}</div>{% endif %}
+    {% if c and c.refresh_token %}
+    <section class="access-card">
+      <h3>Conectado a {{ c.correo }}</h3>
+      <p>Invagro solo ve quién te escribe, el asunto y la fecha. No puede leer el contenido, ni enviar, ni borrar.</p>
+      <div class="access-actions">
+        <a class="primary-button" href="{{ url_for('mi_panel') }}#correos">Ver mis correos</a>
+        <form method="post" action="{{ url_for('correos_conectar') }}"><button class="secondary-button" type="submit">Volver a conectar</button></form>
+        <form method="post" action="{{ url_for('correos_desconectar') }}" onsubmit="return confirm('¿Desconectar Gmail? Tendrás que conectarlo de nuevo para ver los correos aquí.');"><button class="secondary-button" type="submit">Desconectar</button></form>
+      </div>
+    </section>
+    {% else %}
+    <section class="access-card">
+      <h3>Se hace una sola vez, mejor desde la computadora</h3>
+      <p>Invagro solo verá quién te escribe, el asunto y la fecha. No podrá leer el contenido, ni enviar, ni borrar.</p>
+      <ol class="access-steps">
+        <li>Entra con tu Gmail a <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> y crea un proyecto llamado <b>Invagro personal</b>.</li>
+        <li>Abre la <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">API de Gmail</a> y toca <b>Habilitar</b>.</li>
+        <li>Entra a <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> y configúrala. En tipo de usuario elige <b>Personal</b>.</li>
+        <li>En <b>Clientes</b>, crea uno de tipo <b>Aplicación web</b> y agrega este URI de redireccionamiento:
+          <code>{{ retorno }}</code></li>
+        <li>Copia aquí el ID de cliente y el secreto que te da Google.</li>
+      </ol>
+      <form method="post" class="loan-form" action="{{ url_for('correos_conectar') }}">
+        <label class="loan-span-2"><span>ID de cliente</span><input name="client_id" maxlength="200" required autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com" value="{{ c.client_id if c else '' }}"></label>
+        <label class="loan-span-2"><span>Secreto del cliente</span><input name="client_secret" type="password" maxlength="200" required autocomplete="off"></label>
+        <button class="primary-button loan-span-2" type="submit">Conectar con Google</button>
+      </form>
+    </section>
+    {% endif %}
+  </main>
+</div></div>
+{% endblock %}

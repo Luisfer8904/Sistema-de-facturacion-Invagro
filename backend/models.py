@@ -877,6 +877,48 @@ class AgendaPersonal(db.Model):
     creado = db.Column(db.DateTime)
 
 
+class Passkey(db.Model):
+    """Equipo que puede entrar con Face ID o huella. Solo guarda la clave pública."""
+    __tablename__ = "inva-passkeys"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"), nullable=False)
+    credencial = db.Column(db.String(255), nullable=False, unique=True)
+    clave_publica = db.Column(db.Text, nullable=False)
+    contador = db.Column(db.BigInteger, default=0)
+    ultimo_reto = db.Column(db.String(64))  # evita usar dos veces la misma respuesta
+    nombre = db.Column(db.String(60))
+    creado = db.Column(db.DateTime)
+    usado = db.Column(db.DateTime)
+
+
+class CodigosRespaldo(db.Model):
+    """Códigos de un solo uso para entrar sin el equipo. Solo se guardan huellas."""
+    __tablename__ = "inva-codigos_respaldo"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"), nullable=False, unique=True)
+    huellas = db.Column(db.Text)
+    fallos = db.Column(db.Integer, default=0)
+    bloqueado_hasta = db.Column(db.DateTime)
+
+
+class GmailConexion(db.Model):
+    """Permiso de Gmail de un usuario. Secreto y token van cifrados."""
+    __tablename__ = "inva-gmail_conexion"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"), nullable=False, unique=True)
+    client_id = db.Column(db.String(200), nullable=False)
+    client_secret = db.Column(db.Text, nullable=False)
+    refresh_token = db.Column(db.Text)
+    correo = db.Column(db.String(255))
+    conectado = db.Column(db.DateTime)
+
+
 class FacturaCredito(db.Model):
     __tablename__ = "inva-facturas_credito"
     __table_args__ = {"extend_existing": True}

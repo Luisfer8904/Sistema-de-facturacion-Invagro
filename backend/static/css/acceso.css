@@ -1,0 +1,23 @@
+/* Entrada con Face ID o huella y conexión de Gmail */
+.passkey-login{width:100%;min-height:50px;margin:4px 0 12px}
+.passkey-login[hidden],.form-error[hidden],#activar[hidden]{display:none}
+.access-card{margin-bottom:14px;padding:16px;border:1px solid #e1e8e4;border-radius:14px;background:#fff;color:#33463c;font-size:15px;line-height:1.5}
+.access-card h3{margin:0 0 6px;color:#1c3027;font-size:17px}
+.access-card p{margin:0 0 12px}
+.access-card summary{color:#126348;font-weight:700;cursor:pointer}
+.access-card details[open] summary{margin-bottom:10px}
+.access-card .form-error{margin:12px 0 0}
+.access-card.is-codes{border-color:#e0a43a;background:#fffaf0}
+.access-codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:0 0 14px;padding:0;list-style:none}
+.access-codes li{padding:9px;border:1px solid #ecdcb8;border-radius:10px;background:#fff;color:#1c3027;font-family:ui-monospace,Menlo,monospace;font-size:16px;font-weight:700;text-align:center}
+.access-actions{display:flex;flex-wrap:wrap;gap:10px}
+.access-actions form{margin:0}
+.access-device{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;margin:0}
+.access-device strong,.access-device small{display:block}
+.access-device small{color:#6b7a72;font-size:13px}
+.access-device details[open]{flex-basis:100%}
+.access-steps{margin:0 0 16px;padding-left:22px}
+.access-steps li{margin-bottom:8px}
+.access-steps a{color:#126348;font-weight:700}
+.access-steps code{display:block;margin-top:4px;padding:8px 10px;border-radius:8px;background:#eef4f0;color:#1c3027;font-size:14px;overflow-wrap:anywhere;user-select:all}
+.access-page .loan-section{margin-bottom:14px}

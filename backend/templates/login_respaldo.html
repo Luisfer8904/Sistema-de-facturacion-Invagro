@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Un paso más - Invagro{% endblock %}
+{% block body_class %}login-page login-portal-interno{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/acceso.css?v=20261230" />{% endblock %}
+{% block content %}
+  <main class="login-container">
+    <div class="login-box">
+      <div class="login-header">
+        <img class="login-mascot" src="/static/assets/logo.jpg" alt="Invagro" />
+        <h1>Un paso más</h1>
+        <p class="subtitle">Tu contraseña es correcta. Falta confirmar que eres tú.</p>
+      </div>
+      {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+        <button type="button" class="primary-button passkey-login" id="passkey-login" hidden>Entrar con Face ID o huella</button>
+        <div class="form-error" id="passkey-error" role="alert" hidden></div>
+      <form class="login-form" method="post" action="{{ url_for('login_respaldo') }}">
+        <label class="field">
+          <span>¿No tienes tu celular? Código de respaldo</span>
+          <input name="codigo" maxlength="20" required autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCDE-12345" />
+        </label>
+        <button type="submit" class="secondary-button">Entrar con el código</button>
+        <a class="link" href="/logout">Volver</a>
+      </form>
+    </div>
+  </main>
+  <script src="/static/js/passkey.js?v=20261230"></script>
+  <script>
+    if (InvagroPasskey.disponible()) {
+      const boton = document.getElementById("passkey-login");
+      boton.hidden = false;
+      boton.addEventListener("click", () => InvagroPasskey.entrar(boton, document.getElementById("passkey-error")));
+    }
+  </script>
+{% endblock %}
