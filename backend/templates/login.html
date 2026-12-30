@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Login - Invagro{% endblock %}
 {% block body_class %}login-page login-portal-{{ portal or 'interno' }}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/acceso.css?v=20261230" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/acceso.css?v=20261230-2" />{% endblock %}
 {% block content %}
   <main class="login-container">
     <div class="login-box">
@@ -96,9 +96,9 @@
     </div>
   </main>
   {% if portal not in ["aves", "ganaderia"] %}
-  <script src="/static/js/passkey.js?v=20261230"></script>
+  <script src="/static/js/passkey.js?v=20261230-2"></script>
   <script>
-    if (InvagroPasskey.disponible()) {
+    if (InvagroPasskey.activado()) {
       const boton = document.getElementById("passkey-login");
       boton.hidden = false;
       boton.addEventListener("click", () => InvagroPasskey.entrar(boton, document.getElementById("passkey-error")));

@@ -893,18 +893,6 @@ class Passkey(db.Model):
     usado = db.Column(db.DateTime)
 
 
-class CodigosRespaldo(db.Model):
-    """Códigos de un solo uso para entrar sin el equipo. Solo se guardan huellas."""
-    __tablename__ = "inva-codigos_respaldo"
-    __table_args__ = {"extend_existing": True}
-
-    id = db.Column(db.Integer, primary_key=True)
-    usuario_id = db.Column(db.Integer, db.ForeignKey("inva-usuarios.id"), nullable=False, unique=True)
-    huellas = db.Column(db.Text)
-    fallos = db.Column(db.Integer, default=0)
-    bloqueado_hasta = db.Column(db.DateTime)
-
-
 class GmailConexion(db.Model):
     """Permiso de Gmail de un usuario. Secreto y token van cifrados."""
     __tablename__ = "inva-gmail_conexion"

@@ -7,9 +7,6 @@
 .access-card summary{color:#126348;font-weight:700;cursor:pointer}
 .access-card details[open] summary{margin-bottom:10px}
 .access-card .form-error{margin:12px 0 0}
-.access-card.is-codes{border-color:#e0a43a;background:#fffaf0}
-.access-codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:0 0 14px;padding:0;list-style:none}
-.access-codes li{padding:9px;border:1px solid #ecdcb8;border-radius:10px;background:#fff;color:#1c3027;font-family:ui-monospace,Menlo,monospace;font-size:16px;font-weight:700;text-align:center}
 .access-actions{display:flex;flex-wrap:wrap;gap:10px}
 .access-actions form{margin:0}
 .access-device{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;margin:0}

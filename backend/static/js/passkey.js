@@ -1,4 +1,5 @@
-/* Face ID / huella (passkeys). Uso: InvagroPasskey.entrar(boton, error) y .activar(form, error) */
+/* Face ID / huella (passkeys). Uso: InvagroPasskey.entrar(boton, error) y .activar(form, error).
+   Cada navegador recuerda si ya se activó, para no ofrecer Face ID donde no funcionaría. */
 (function () {
   "use strict";
   const aBytes = (texto) => {
@@ -7,6 +8,11 @@
   };
   const aTexto = (buffer) =>
     btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  const MARCA = "invagro-passkey";
+  const recordar = () => { try { localStorage.setItem(MARCA, "1"); } catch (e) { /* sin almacenamiento */ } };
+  const recordado = () => { try { return localStorage.getItem(MARCA) === "1"; } catch (e) { return false; } };
+  const disponible = () => Boolean(window.PublicKeyCredential && navigator.credentials);
 
   const pedir = async (url, cuerpo) => {
     const r = await fetch(url, {
@@ -23,11 +29,14 @@
     error.hidden = true;
     boton.disabled = true;
     try {
-      window.location.assign((await tarea()).url);
+      const { url } = await tarea();
+      recordar();
+      window.location.assign(url);
     } catch (e) {
+      if (e.name === "InvalidStateError") recordar();
       const mensajes = {
         NotAllowedError: "Se canceló o se acabó el tiempo. Intenta de nuevo.",
-        InvalidStateError: "Este equipo ya está activado.",
+        InvalidStateError: "Este equipo ya está activado. Puedes entrar con Face ID o huella.",
       };
       error.textContent = mensajes[e.name] || (e instanceof DOMException ? "Este equipo no pudo usar Face ID o huella." : e.message);
       error.hidden = false;
@@ -36,7 +45,9 @@
   };
 
   window.InvagroPasskey = {
-    disponible: () => Boolean(window.PublicKeyCredential && navigator.credentials),
+    disponible,
+    recordar,
+    activado: () => disponible() && recordado(),
     entrar: (boton, error) =>
       correr(boton, error, async () => {
         const o = await pedir("/login/passkey/opciones");

@@ -1,9 +1,8 @@
 """
 seguridad_correo.py · Sistema Invagro
 
-1) Entrada con Face ID / huella (passkeys, WebAuthn) para el portal interno. Con
-   una passkey activa la contraseña sola ya no abre el sistema: pide también un
-   código de respaldo.
+1) Entrada con Face ID / huella (passkeys, WebAuthn) para el portal interno. Es
+   opcional: la contraseña sigue abriendo el sistema igual que siempre.
 2) Correos sin leer de Gmail en Personal. Usa el permiso gmail.metadata: Google
    solo entrega remitente, asunto y fecha; nunca el contenido del correo.
 
@@ -14,7 +13,6 @@ SECRET_KEY.
 import base64
 import hashlib
 import hmac
-import json
 import secrets
 import time
 import urllib.parse
@@ -38,7 +36,7 @@ from webauthn.helpers.structs import (
 from werkzeug.security import check_password_hash
 
 from auth_helpers import admin_required, current_user, current_user_id
-from models import CodigosRespaldo, GmailConexion, Passkey, User, db
+from models import GmailConexion, Passkey, User, db
 
 # ---------- Cifrado ----------
 
@@ -58,10 +56,6 @@ def descifrar(app, texto):
         return _fernet(app).decrypt((texto or "").encode()).decode()
     except (InvalidToken, ValueError):
         return None
-
-
-def _hash_respaldo(app, codigo):
-    return hmac.new(app.config["SECRET_KEY"].encode(), b"respaldo:" + codigo.encode(), hashlib.sha256).hexdigest()
 
 
 def _nombre_equipo(agente):
@@ -143,14 +137,10 @@ def leer_correos(token, correo, maximo=8):
 
 # ---------- Rutas ----------
 
-MAX_FALLOS = 5
-BLOQUEO = timedelta(minutes=15)
 RETO_VENCE = 300  # segundos para completar Face ID
 MENSAJES = {
     "password": ("La contraseña no es correcta.", True),
-    "codigo": ("El código de respaldo no es correcto o ya se usó.", True),
-    "bloqueado": ("Demasiados intentos. Espera 15 minutos y vuelve a probar.", True),
-    "agregado": ("Listo. La próxima vez entra con Face ID o tu huella.", False),
+    "agregado": ("Listo. Ya puedes entrar con Face ID o tu huella. Tu contraseña también sigue sirviendo.", False),
     "equipo_quitado": ("Equipo quitado. Sus sesiones abiertas ya no sirven.", False),
     "datos": ("Revisa los datos: copia completos el ID de cliente y el secreto.", True),
     "google": ("Google no completó la conexión. Intenta de nuevo.", True),
@@ -194,25 +184,15 @@ def registrar(app):
         reto, vence = session.pop(clave, None) or ("", 0)
         return reto if vence > time.time() else None
 
-    def abrir_sesion(user, passkey_id, recordar):
+    # ----- Entrada -----
+    def abrir_sesion(user, passkey_id):
         session.clear()
-        session.permanent = recordar
+        session.permanent = True
         session["user"] = user.username
         session["portal_target"] = "interno"
         session["user_id"] = user.id
         session["rol"] = user.rol or "admin"
-        session["passkey"] = passkey_id  # 0 = entró con código de respaldo
-
-    # ----- Entrada -----
-    def pedir_segundo_paso(user, remember):
-        """Tras la contraseña: si la cuenta usa Face ID, falta un paso más."""
-        if not Passkey.query.filter_by(usuario_id=user.id).first():
-            return None
-        session.clear()
-        session["paso2"] = [user.id, int(time.time()) + 600, bool(remember)]
-        return redirect(url_for("login_respaldo"))
-
-    app.extensions["pedir_segundo_paso"] = pedir_segundo_paso
+        session["passkey"] = passkey_id
 
     @app.post("/login/passkey/opciones")
     def login_passkey_opciones():
@@ -247,68 +227,29 @@ def registrar(app):
         passkey.contador, passkey.ultimo_reto, passkey.usado = ok.new_sign_count, reto, datetime.utcnow()
         if not guardar():
             return fallo
-        abrir_sesion(user, passkey.id, True)
-        return jsonify(url=url_for("dashboard"))
-
-    def usar_respaldo(usuario_id, crudo):
-        """'ok', 'codigo' o 'bloqueado'. Los intentos se cuentan por cuenta."""
-        ahora = datetime.utcnow()
-        r = CodigosRespaldo.query.filter_by(usuario_id=usuario_id).with_for_update().first()
-        if not r:
-            return "codigo"
-        if r.bloqueado_hasta and r.bloqueado_hasta > ahora:
-            db.session.rollback()
-            return "bloqueado"
-        huella = _hash_respaldo(app, "".join(c for c in (crudo or "").upper() if c.isalnum()))
-        huellas = json.loads(r.huellas or "[]")
-        correcto = huella in huellas
-        if correcto:
-            huellas.remove(huella)
-            r.huellas, r.fallos, r.bloqueado_hasta = json.dumps(huellas), 0, None
-        else:
-            r.fallos = (r.fallos or 0) + 1
-            if r.fallos >= MAX_FALLOS:
-                r.fallos, r.bloqueado_hasta = 0, ahora + BLOQUEO
-        # Si no se puede registrar el uso, no se acepta el código
-        return "ok" if guardar() and correcto else "codigo"
-
-    @app.route("/login/respaldo", methods=["GET", "POST"])
-    def login_respaldo():
-        usuario_id, vence, recordar = session.get("paso2") or (None, 0, False)
-        user = db.session.get(User, usuario_id) if usuario_id and vence > time.time() else None
-        if not user or not user.activo:
-            session.clear()
-            return redirect(url_for("login"))
-        error = None
-        if request.method == "POST":
-            estado = usar_respaldo(user.id, request.form.get("codigo"))
-            if estado == "ok":
-                abrir_sesion(user, 0, recordar)
-                return redirect(url_for("dashboard"))
-            error = MENSAJES[estado][0]
-        return render_template("login_respaldo.html", error=error)
+        # Si ya estaba adentro con contraseña, viene de Personal a ver sus correos
+        destino = "mi_panel" if session.get("user_id") == user.id else "dashboard"
+        abrir_sesion(user, passkey.id)
+        return jsonify(url=url_for(destino))
 
     @app.before_request
     def exigir_passkey():
-        """Cierra sesiones de solo contraseña y las de equipos quitados."""
-        if session.get("portal_target") != "interno" or not session.get("user_id"):
+        """Cierra las sesiones que se abrieron con un equipo ya quitado."""
+        if session.get("portal_target") != "interno" or not session.get("passkey"):
             return None
         if request.path.startswith("/static/") or request.endpoint in ("login", "logout"):
             return None
-        ids = {fila.id for fila in db.session.query(Passkey.id).filter_by(usuario_id=session["user_id"])}
-        if ids and session.get("passkey") not in ids | {0}:
+        if not Passkey.query.filter_by(id=session["passkey"], usuario_id=session.get("user_id")).first():
             session.clear()
             return redirect(url_for("login"))
         return None
 
     # ----- Mis equipos -----
-    def pagina_acceso(**extra):
-        r = CodigosRespaldo.query.filter_by(usuario_id=current_user_id()).first()
+    def pagina_acceso():
         return render_template(
             "acceso_seguro.html", user=session["user"], passkeys=passkeys_de(current_user_id()),
             actual=session.get("passkey"), hn=timedelta(hours=6),
-            quedan=len(json.loads(r.huellas or "[]")) if r else 0,
-            mensaje=MENSAJES.get(request.args.get("status")), **extra,
+            mensaje=MENSAJES.get(request.args.get("status")),
         )
 
     @app.get("/ajustes/acceso")
@@ -356,7 +297,6 @@ def registrar(app):
         if len(credencial) > 255:
             return fallo
         usuario_id, ahora = current_user_id(), datetime.utcnow()
-        primera = not passkeys_de(usuario_id)
         passkey = Passkey(
             usuario_id=usuario_id, credencial=credencial,
             clave_publica=bytes_to_base64url(ok.credential_public_key), contador=ok.sign_count,
@@ -366,37 +306,7 @@ def registrar(app):
         if not guardar():
             return fallo
         session["passkey"] = passkey.id
-        if primera:
-            session["mostrar_codigos"] = True
-            return jsonify(url=url_for("codigos_respaldo"))
         return jsonify(url=url_for("acceso_seguro", status="agregado"))
-
-    @app.route("/ajustes/acceso/codigos", methods=["GET", "POST"])
-    @admin_required
-    def codigos_respaldo():
-        """Crea una lista nueva y la muestra una sola vez; la anterior deja de servir."""
-        if session.get("passkey") is None:
-            return redirect(url_for("acceso_seguro"))
-        if request.method == "POST":
-            if not check_password_hash(current_user().password, request.form.get("password", "")):
-                return redirect(url_for("acceso_seguro", status="password"))
-        elif not session.get("mostrar_codigos"):
-            return redirect(url_for("acceso_seguro"))
-        letras = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-        codigos = ["".join(secrets.choice(letras) for _ in range(10)) for _ in range(8)]
-        usuario_id = current_user_id()
-        r = CodigosRespaldo.query.filter_by(usuario_id=usuario_id).first()
-        if not r:
-            r = CodigosRespaldo(usuario_id=usuario_id)
-            db.session.add(r)
-        r.huellas = json.dumps([_hash_respaldo(app, c) for c in codigos])
-        r.fallos, r.bloqueado_hasta = 0, None
-        if not guardar():
-            return redirect(url_for("acceso_seguro", status="error"))
-        session.pop("mostrar_codigos", None)
-        respuesta = app.make_response(pagina_acceso(codigos=[f"{c[:5]}-{c[5:]}" for c in codigos]))
-        respuesta.headers["Cache-Control"] = "no-store"
-        return respuesta
 
     @app.post("/ajustes/acceso/<int:passkey_id>/quitar")
     @admin_required
@@ -410,8 +320,8 @@ def registrar(app):
 
     # ----- Gmail -----
     def protegido():
-        """Los correos solo se ven en sesiones que entraron con Face ID o respaldo."""
-        return session.get("passkey") is not None and bool(passkeys_de(current_user_id()))
+        """Los correos solo se ven en sesiones que pasaron por Face ID o huella."""
+        return bool(session.get("passkey"))
 
     def conexion():
         return GmailConexion.query.filter_by(usuario_id=current_user_id()).first()
@@ -421,7 +331,7 @@ def registrar(app):
 
     def estado_correos():
         if not protegido():
-            return "sin_acceso"
+            return "confirmar" if passkeys_de(current_user_id()) else "sin_acceso"
         c = conexion()
         return "conectado" if c and c.refresh_token else "sin_conectar"
 

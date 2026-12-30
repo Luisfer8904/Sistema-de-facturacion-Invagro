@@ -3167,11 +3167,7 @@ def create_app():
                     portal=portal_target,
                 )
 
-            if portal_target == "interno":
-                pedir = app.extensions["pedir_segundo_paso"](user, remember)
-                if pedir:
-                    return pedir
-
+            session.pop("passkey", None)
             session.permanent = remember
             session["user"] = (
                 user.email if portal_target == "ganaderia" else user.username

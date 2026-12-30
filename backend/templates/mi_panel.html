@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Personal | Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229-una-lista" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" /><link rel="stylesheet" href="/static/css/mi_panel.css?v=20261230-correos" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229-una-lista" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" /><link rel="stylesheet" href="/static/css/mi_panel.css?v=20261230-sin-codigos" />{% endblock %}
 {% macro campos(i) %}
   <label class="loan-span-2"><span>¿Qué tienes que hacer?</span><input name="titulo" maxlength="160" required placeholder="Cita con el dentista, llamar a…" value="{{ i.titulo if i else '' }}" autocomplete="off"></label>
   <label><span>Fecha (opcional)</span><input name="fecha" type="date" value="{{ (i.fecha.isoformat() if i.fecha else '') if i else hoy.isoformat() }}"></label>
@@ -92,8 +92,15 @@
       <p class="mail-text">Conecta tu Gmail para ver aquí quién te escribió y el asunto.</p>
       <a class="primary-button" href="/mi-panel/correos/conectar">Conectar Gmail</a>
       {% else %}
-      <p class="mail-text">Antes de mostrar tus correos aquí, protege la entrada con Face ID o tu huella.</p>
-      <a class="primary-button" href="/ajustes/acceso">Activar Face ID o huella</a>
+      <div id="correos-activar">
+        <p class="mail-text">Para ver tus correos, activa Face ID o tu huella en este equipo. Tu contraseña seguirá sirviendo para entrar.</p>
+        <a class="primary-button" href="/ajustes/acceso">Activar Face ID o huella</a>
+      </div>
+      <div id="correos-confirmar" hidden>
+        <p class="mail-text">Entraste con contraseña. Confirma que eres tú para ver tus correos.</p>
+        <button type="button" class="primary-button" id="ver-correos">Ver con Face ID o huella</button>
+        <div class="form-error" id="ver-correos-error" role="alert" hidden></div>
+      </div>
       {% endif %}
     </section>
     </div>
@@ -170,6 +177,7 @@
     </div>
   </main>
 </div></div>
+<script src="/static/js/passkey.js?v=20261230-2"></script>
 <script>
   document.querySelectorAll(".agenda-day").forEach((dia) => {
     dia.addEventListener("click", () => {
@@ -179,6 +187,16 @@
       nuevo.querySelector("[name=titulo]").focus();
     });
   });
+
+  const confirmar = document.getElementById("correos-confirmar");
+  if (!confirmar) {
+    InvagroPasskey.recordar();
+  } else if ({{ (correos == 'confirmar')|tojson }} && InvagroPasskey.activado()) {
+    document.getElementById("correos-activar").hidden = true;
+    confirmar.hidden = false;
+    document.getElementById("ver-correos").addEventListener("click", (e) =>
+      InvagroPasskey.entrar(e.currentTarget, document.getElementById("ver-correos-error")));
+  }
 
   const lista = document.getElementById("mail-list");
   const texto = (etiqueta, contenido, clase) => {
