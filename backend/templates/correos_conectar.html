@@ -10,7 +10,7 @@
     {% if c and c.refresh_token %}
     <section class="access-card">
       <h3>Conectado a {{ c.correo }}</h3>
-      <p>Invagro solo ve quién te escribe, el asunto y la fecha. No puede leer el contenido, ni enviar, ni borrar.</p>
+      <p>Desde Personal puedes abrir tus correos y mandarlos a la papelera de Gmail, donde se recuperan por 30 días. Si no puedes abrirlos aquí, toca “Volver a conectar” y acepta el permiso nuevo.</p>
       <div class="access-actions">
         <a class="primary-button" href="{{ url_for('mi_panel') }}#correos">Ver mis correos</a>
         <form method="post" action="{{ url_for('correos_conectar') }}"><button class="secondary-button" type="submit">Volver a conectar</button></form>
@@ -20,7 +20,7 @@
     {% else %}
     <section class="access-card">
       <h3>Se hace una sola vez, mejor desde la computadora</h3>
-      <p>Invagro solo verá quién te escribe, el asunto y la fecha. No podrá leer el contenido, ni enviar, ni borrar.</p>
+      <p>Podrás abrir tus correos desde Personal y mandarlos a la papelera de Gmail, donde se recuperan por 30 días. El permiso de Google también incluye enviar, pero Invagro no lo usa.</p>
       <ol class="access-steps">
         <li>Entra con tu Gmail a <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> y crea un proyecto llamado <b>Invagro personal</b>.</li>
         <li>Abre la <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">API de Gmail</a> y toca <b>Habilitar</b>.</li>

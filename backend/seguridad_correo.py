@@ -3,21 +3,26 @@ seguridad_correo.py · Sistema Invagro
 
 1) Entrada con Face ID / huella (passkeys, WebAuthn) para el portal interno. Es
    opcional: la contraseña sigue abriendo el sistema igual que siempre.
-2) Correos sin leer de Gmail en Personal. Usa el permiso gmail.metadata: Google
-   solo entrega remitente, asunto y fecha; nunca el contenido del correo.
+2) Correos sin leer de Gmail en Personal: verlos, abrirlos y mandarlos a la
+   papelera. Usa gmail.modify. Google incluye en ese permiso redactar y enviar,
+   pero aquí no hay nada que envíe ni que borre definitivamente. El contenido no
+   se guarda en la base ni en el servidor.
 
 El secreto y el permiso de Google se guardan cifrados con una clave derivada de
 SECRET_KEY.
 """
 
 import base64
+import binascii
 import hashlib
 import hmac
+import re
 import secrets
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from email.message import Message
 from email.utils import parseaddr
 
 import requests
@@ -72,17 +77,33 @@ GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke"
 GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me"
-GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.metadata"
+GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
 SITIO = "https://invagrohn.com"
 ESPERA = (4, 6)  # segundos: conectar, responder
 RUIDO = {"CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_FORUMS", "SPAM", "TRASH"}
+
+
+MAX_CUERPO = 1_500_000  # letras; un correo más grande se abre en Gmail
+ID_CORREO = re.compile(r"[0-9a-f]{8,32}")
+# Lo único que Invagro puede cambiar en Gmail. "recuperar" devuelve a la bandeja.
+ACCIONES = {
+    "eliminar": [("trash", None)],
+    "recuperar": [("untrash", None), ("modify", {"addLabelIds": ["INBOX", "UNREAD"]})],
+    "leido": [("modify", {"removeLabelIds": ["UNREAD"]})],
+    "sin_leer": [("modify", {"addLabelIds": ["UNREAD"]})],
+}
 
 
 class PermisoVencido(Exception):
     """Google ya no acepta el permiso: hay que volver a conectar."""
 
 
+class CorreoNoExiste(Exception):
+    """El correo ya no está en Gmail."""
+
+
 def _token_acceso(client_id, client_secret, refresh_token):
+    """(token, completo). Las conexiones viejas solo permiten ver la lista."""
     r = requests.post(GOOGLE_TOKEN, timeout=ESPERA, data={
         "client_id": client_id, "client_secret": client_secret,
         "refresh_token": refresh_token, "grant_type": "refresh_token",
@@ -90,18 +111,76 @@ def _token_acceso(client_id, client_secret, refresh_token):
     if r.status_code in (400, 401):
         raise PermisoVencido()
     r.raise_for_status()
-    return r.json()["access_token"]
+    datos = r.json()
+    return datos["access_token"], GMAIL_SCOPE in datos.get("scope", "").split()
 
 
-def _gmail(token, ruta, params=None):
-    r = requests.get(
-        f"{GMAIL_API}{ruta}", params=params, timeout=ESPERA,
-        headers={"Authorization": f"Bearer {token}"},
-    )
+def _gmail(token, ruta, params=None, enviar=None):
+    """GET, o POST si se pasa `enviar` (dict, puede ir vacío)."""
+    opciones = {"timeout": ESPERA, "headers": {"Authorization": f"Bearer {token}"}}
+    if enviar is None:
+        r = requests.get(f"{GMAIL_API}{ruta}", params=params, **opciones)
+    else:
+        r = requests.post(f"{GMAIL_API}{ruta}", json=enviar, **opciones)
     if r.status_code == 401:
         raise PermisoVencido()
+    if r.status_code == 404:
+        raise CorreoNoExiste()
     r.raise_for_status()
     return r.json()
+
+
+def _resumen(m, correo):
+    cab = {h["name"].lower(): h["value"] for h in m.get("payload", {}).get("headers", [])}
+    nombre, direccion = parseaddr(cab.get("from", ""))
+    fecha = datetime.fromtimestamp(int(m.get("internalDate", 0)) / 1000, timezone.utc) - timedelta(hours=6)
+    return {
+        "id": m["id"],
+        "de": (nombre or direccion or "Sin remitente")[:80],
+        "direccion": direccion[:120],
+        "asunto": (cab.get("subject") or "(sin asunto)")[:300],
+        "fecha": fecha.strftime("%Y-%m-%dT%H:%M"),
+        "url": "https://mail.google.com/mail/?" + urllib.parse.urlencode({"authuser": correo})
+               + "#all/" + urllib.parse.quote(m.get("threadId", "")),
+    }
+
+
+def _texto_parte(parte):
+    datos = (parte.get("body") or {}).get("data") or ""
+    try:
+        crudo = base64.urlsafe_b64decode(datos + "=" * (-len(datos) % 4))
+    except (binascii.Error, ValueError):
+        return ""
+    cab = Message()
+    for h in parte.get("headers", []):
+        if h["name"].lower() == "content-type":
+            cab["Content-Type"] = h["value"].replace("\r", " ").replace("\n", " ")
+    for juego in ("utf-8", cab.get_content_charset()):
+        try:
+            return crudo.decode(juego or "latin-1")
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return crudo.decode("latin-1")
+
+
+def leer_correo(token, id_correo, correo):
+    """Un correo completo. El HTML va sin tocar: solo se muestra en un marco aislado."""
+    m = _gmail(token, f"/messages/{id_correo}", {"format": "full"})
+    cuerpo, adjuntos, pendientes = {}, [], [m.get("payload") or {}]
+    while pendientes:
+        parte = pendientes.pop(0)
+        tipo = parte.get("mimeType", "")
+        if parte.get("filename"):
+            adjuntos.append(parte["filename"][:120])
+        elif tipo in ("text/plain", "text/html"):
+            cuerpo.setdefault(tipo, _texto_parte(parte))
+        elif tipo != "message/rfc822":
+            pendientes = parte.get("parts", []) + pendientes
+    html, texto = cuerpo.get("text/html", ""), cuerpo.get("text/plain", "")
+    return {
+        **_resumen(m, correo), "adjuntos": adjuntos[:20],
+        "html": html if len(html) <= MAX_CUERPO else "", "texto": texto[:MAX_CUERPO],
+    }
 
 
 def leer_correos(token, correo, maximo=8):
@@ -121,16 +200,7 @@ def leer_correos(token, correo, maximo=8):
     for m in mensajes:
         if RUIDO & set(m.get("labelIds", [])):
             continue
-        cab = {h["name"].lower(): h["value"] for h in m.get("payload", {}).get("headers", [])}
-        nombre, direccion = parseaddr(cab.get("from", ""))
-        fecha = datetime.fromtimestamp(int(m.get("internalDate", 0)) / 1000, timezone.utc) - timedelta(hours=6)
-        filas.append({
-            "de": (nombre or direccion or "Sin remitente")[:80],
-            "asunto": (cab.get("subject") or "(sin asunto)")[:160],
-            "fecha": fecha.strftime("%Y-%m-%dT%H:%M"),
-            "url": "https://mail.google.com/mail/?" + urllib.parse.urlencode({"authuser": correo})
-                   + "#all/" + urllib.parse.quote(m.get("threadId", "")),
-        })
+        filas.append(_resumen(m, correo))
     filas.sort(key=lambda f: f["fecha"], reverse=True)
     return filas[:maximo]
 
@@ -144,15 +214,13 @@ MENSAJES = {
     "equipo_quitado": ("Equipo quitado. Sus sesiones abiertas ya no sirven.", False),
     "datos": ("Revisa los datos: copia completos el ID de cliente y el secreto.", True),
     "google": ("Google no completó la conexión. Intenta de nuevo.", True),
-    "permiso": ("Falta el permiso para ver los correos. Vuelve a conectar y márcalo en la pantalla de Google.", True),
+    "permiso": ("Falta el permiso para leer los correos. Vuelve a conectar y márcalo en la pantalla de Google.", True),
     "desconectado": ("Gmail desconectado.", False),
     "error": ("No se pudo guardar. Intenta de nuevo.", True),
 }
 
 
 def registrar(app):
-    cache = {}  # usuario_id -> (vence, filas); solo en memoria
-
     def guardar():
         try:
             db.session.commit()
@@ -402,7 +470,6 @@ def registrar(app):
             app.logger.warning("Gmail: no se pudo completar la conexión")
             return redirect(url_for("correos_config", status="google"))
         c.correo, c.conectado = correo[:255], datetime.utcnow()
-        cache.pop(c.usuario_id, None)
         if not guardar():
             return redirect(url_for("correos_config", status="error"))
         return redirect(url_for("mi_panel", status="gmail"))
@@ -413,7 +480,6 @@ def registrar(app):
         c = conexion()
         if c:
             token = descifrar(app, c.refresh_token) if c.refresh_token else None
-            cache.pop(c.usuario_id, None)
             db.session.delete(c)
             if not guardar():
                 return redirect(url_for("correos_config", status="error"))
@@ -424,26 +490,57 @@ def registrar(app):
                     app.logger.warning("Gmail: no se pudo avisar a Google de la desconexión")
         return redirect(url_for("correos_config", status="desconectado"))
 
+    def con_gmail(tarea):
+        """Corre tarea(token, completo, correo) y convierte los fallos en avisos."""
+        if estado_correos() != "conectado":
+            return jsonify(error="conectar"), 409
+        c = conexion()
+        secreto, refresh = descifrar(app, c.client_secret), descifrar(app, c.refresh_token)
+        try:
+            if not secreto or not refresh:
+                raise PermisoVencido()
+            token, completo = _token_acceso(c.client_id, secreto, refresh)
+            respuesta = jsonify(tarea(token, completo, c.correo))
+        except PermisoVencido:
+            return jsonify(error="conectar"), 409
+        except CorreoNoExiste:
+            return jsonify(error="no_existe"), 404
+        except (requests.RequestException, KeyError, ValueError):
+            app.logger.warning("Gmail: no respondió")
+            return jsonify(error="google"), 502
+        respuesta.headers["Cache-Control"] = "no-store"
+        return respuesta
+
     @app.get("/mi-panel/correos")
     @admin_required
     def correos_lista():
         """Lo pide la página después de cargar, para que Gmail no la haga lenta."""
-        if estado_correos() != "conectado":
-            return jsonify(error="conectar"), 409
-        c = conexion()
-        vence, filas = cache.get(c.usuario_id, (0, None))
-        if filas is None or vence < time.time() or request.args.get("nuevo"):
-            secreto, refresh = descifrar(app, c.client_secret), descifrar(app, c.refresh_token)
-            try:
-                if not secreto or not refresh:
-                    raise PermisoVencido()
-                filas = leer_correos(_token_acceso(c.client_id, secreto, refresh), c.correo)
-            except PermisoVencido:
-                return jsonify(error="conectar"), 409
-            except (requests.RequestException, KeyError, ValueError):
-                app.logger.warning("Gmail: no respondió")
-                return jsonify(error="google"), 502
-            cache[c.usuario_id] = (time.time() + 120, filas)
-        respuesta = jsonify(correos=filas)
-        respuesta.headers["Cache-Control"] = "no-store"
-        return respuesta
+        return con_gmail(lambda token, completo, correo: {
+            "correos": leer_correos(token, correo), "completo": completo,
+        })
+
+    @app.get("/mi-panel/correos/<id_correo>")
+    @admin_required
+    def correo_abrir(id_correo):
+        if not ID_CORREO.fullmatch(id_correo):
+            return jsonify(error="no_existe"), 404
+
+        def tarea(token, completo, correo):
+            if not completo:
+                raise PermisoVencido()
+            return leer_correo(token, id_correo, correo)
+        return con_gmail(tarea)
+
+    @app.post("/mi-panel/correos/<id_correo>/<accion>")
+    @admin_required
+    def correo_accion(id_correo, accion):
+        if not ID_CORREO.fullmatch(id_correo) or accion not in ACCIONES:
+            return jsonify(error="no_existe"), 404
+
+        def tarea(token, completo, correo):
+            if not completo:
+                raise PermisoVencido()
+            for paso, datos in ACCIONES[accion]:
+                _gmail(token, f"/messages/{id_correo}/{paso}", enviar=datos or {})
+            return {"ok": True}
+        return con_gmail(tarea)

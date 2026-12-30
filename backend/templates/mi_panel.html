@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Personal | Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229-una-lista" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" /><link rel="stylesheet" href="/static/css/mi_panel.css?v=20261230-sin-codigos" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229-una-lista" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" /><link rel="stylesheet" href="/static/css/mi_panel.css?v=20261230-leer" />{% endblock %}
 {% macro campos(i) %}
   <label class="loan-span-2"><span>¿Qué tienes que hacer?</span><input name="titulo" maxlength="160" required placeholder="Cita con el dentista, llamar a…" value="{{ i.titulo if i else '' }}" autocomplete="off"></label>
   <label><span>Fecha (opcional)</span><input name="fecha" type="date" value="{{ (i.fecha.isoformat() if i.fecha else '') if i else hoy.isoformat() }}"></label>
@@ -87,7 +87,7 @@
     <section class="agenda mail-card" id="correos" aria-label="Correos">
       <div class="agenda-head"><span class="section-kicker">✉️ Correos sin leer</span>{% if correos == 'conectado' %}<a href="/mi-panel/correos/conectar">Ajustes</a>{% endif %}</div>
       {% if correos == 'conectado' %}
-      <div id="mail-list" aria-live="polite"><p class="agenda-free">Buscando tus correos…</p></div>
+      <div id="mail-list" data-hoy="{{ hoy.isoformat() }}" aria-live="polite"><p class="agenda-free">Buscando tus correos…</p></div>
       {% elif correos == 'sin_conectar' %}
       <p class="mail-text">Conecta tu Gmail para ver aquí quién te escribió y el asunto.</p>
       <a class="primary-button" href="/mi-panel/correos/conectar">Conectar Gmail</a>
@@ -197,72 +197,19 @@
     document.getElementById("ver-correos").addEventListener("click", (e) =>
       InvagroPasskey.entrar(e.currentTarget, document.getElementById("ver-correos-error")));
   }
-
-  const lista = document.getElementById("mail-list");
-  const texto = (etiqueta, contenido, clase) => {
-    const el = document.createElement(etiqueta);
-    el.textContent = contenido;
-    if (clase) el.className = clase;
-    return el;
-  };
-  const hoy = "{{ hoy.isoformat() }}";
-  const cuando = (fecha) => {
-    const [dia, hora] = fecha.split("T");
-    if (dia !== hoy) return dia.split("-").reverse().slice(0, 2).join("/");
-    const [h, m] = hora.split(":").map(Number);
-    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "a.m." : "p.m."}`;
-  };
-  const cargarCorreos = async () => {
-    try {
-      const r = await fetch("/mi-panel/correos", { headers: { Accept: "application/json" } });
-      if (r.status === 409) {
-        const aviso = texto("p", "Google pide volver a conectar tu Gmail. ", "agenda-free");
-        const enlace = texto("a", "Conectar");
-        enlace.href = "/mi-panel/correos/conectar";
-        aviso.append(enlace);
-        lista.replaceChildren(aviso);
-        return;
-      }
-      if (!r.ok || r.redirected) throw new Error();
-      const { correos } = await r.json();
-      if (!correos.length) {
-        lista.replaceChildren(texto("p", "No tienes correos sin leer.", "agenda-free"));
-        return;
-      }
-      lista.replaceChildren(...correos.map((c) => {
-        const fila = document.createElement("div");
-        fila.className = "agenda-item";
-        const enlace = document.createElement("a");
-        enlace.className = "agenda-text";
-        enlace.href = c.url;
-        enlace.target = "_blank";
-        enlace.rel = "noopener";
-        enlace.append(texto("strong", c.de), texto("small", c.asunto));
-        const lado = document.createElement("span");
-        lado.className = "agenda-side";
-        const anotar = texto("button", "Anotar", "mail-note");
-        anotar.type = "button";
-        anotar.setAttribute("aria-label", `Anotar en la agenda: ${c.asunto}`);
-        anotar.addEventListener("click", () => {
-          const nuevo = document.getElementById("agenda-nuevo");
-          nuevo.open = true;
-          nuevo.querySelector("[name=titulo]").value = `${c.asunto} (${c.de})`.slice(0, 160);
-          nuevo.scrollIntoView({ block: "center" });
-          nuevo.querySelector("[name=titulo]").focus();
-        });
-        lado.append(texto("b", cuando(c.fecha)), anotar);
-        fila.append(enlace, lado);
-        return fila;
-      }));
-    } catch (e) {
-      const aviso = texto("p", "Gmail no respondió. ", "agenda-free");
-      const otra = texto("button", "Intentar de nuevo", "mail-note");
-      otra.type = "button";
-      otra.addEventListener("click", cargarCorreos);
-      aviso.append(otra);
-      lista.replaceChildren(aviso);
-    }
-  };
-  if (lista) cargarCorreos();
 </script>
+{% if correos == 'conectado' %}
+<dialog class="mail-view" id="mail-view" aria-labelledby="mail-asunto">
+  <header><h3 id="mail-asunto"></h3><button type="button" id="mail-cerrar" aria-label="Cerrar">×</button></header>
+  <p class="mail-meta" id="mail-de"></p>
+  <div class="mail-body" id="mail-cuerpo"></div>
+  <p class="mail-meta" id="mail-adjuntos" hidden></p>
+  <footer>
+    <button type="button" class="secondary-button mail-delete" id="mail-eliminar">Eliminar</button>
+    <button type="button" class="secondary-button" id="mail-sin-leer">Dejar sin leer</button>
+    <a class="secondary-button" id="mail-gmail" target="_blank" rel="noopener">Abrir en Gmail</a>
+  </footer>
+</dialog>
+<script src="/static/js/correos.js?v=20261230"></script>
+{% endif %}
 {% endblock %}
