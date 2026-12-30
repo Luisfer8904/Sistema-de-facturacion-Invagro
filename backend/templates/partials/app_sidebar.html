@@ -16,16 +16,13 @@
 
     <span class="app-nav-section">Principal</span>
     <a class="nav-item{% if current_path == '/dashboard' %} active{% endif %}" href="/dashboard"><span class="app-nav-emoji" aria-hidden="true">🏠</span><span class="nav-text">Dashboard</span></a>
-    <a class="nav-item{% if current_path.startswith('/mi-panel') %} active{% endif %}" href="/mi-panel"><span class="app-nav-emoji" aria-hidden="true">📒</span><span class="nav-text">Personal</span></a>
+    <a class="nav-item{% if current_path.startswith(('/mi-panel', '/bancos', '/pagos-personales')) %} active{% endif %}" href="/mi-panel"><span class="app-nav-emoji" aria-hidden="true">📒</span><span class="nav-text">Personal</span></a>
     <a class="nav-item{% if current_path.startswith('/facturas/historial') or (current_path.startswith('/facturas/') and current_path.endswith('/detalle')) %} active{% endif %}" href="/facturas/historial"><span class="app-nav-emoji" aria-hidden="true">🧾</span><span class="nav-text">Facturas</span></a>
     <a class="nav-item{% if current_path.startswith('/facturas/credito') %} active{% endif %}" href="/facturas/credito"><span class="app-nav-emoji" aria-hidden="true">💵</span><span class="nav-text">Por cobrar</span></a>
-    <a class="nav-item{% if current_path == '/pagos' or current_path.startswith('/pagos/') %} active{% endif %}" href="/pagos"><span class="app-nav-emoji" aria-hidden="true">🏦</span><span class="nav-text">Pagos</span></a>
 
     <a class="nav-item{% if current_path.startswith('/cobros-personales') %} active{% endif %}" href="/cobros-personales"><span class="app-nav-emoji" aria-hidden="true">💲</span><span class="nav-text">Cobros personales</span></a>
     <a class="nav-item{% if current_path.startswith('/prestamos') %} active{% endif %}" href="/prestamos"><span class="app-nav-emoji" aria-hidden="true">🤝</span><span class="nav-text">Préstamos personales</span></a>
     <a class="nav-item{% if current_path.startswith('/deudas') %} active{% endif %}" href="/deudas"><span class="app-nav-emoji" aria-hidden="true">📌</span><span class="nav-text">Deudas por pagar</span></a>
-    <a class="nav-item{% if current_path.startswith('/pagos-personales') %} active{% endif %}" href="/pagos-personales"><span class="app-nav-emoji" aria-hidden="true">🗓️</span><span class="nav-text">Pagos personales</span></a>
-    <a class="nav-item{% if current_path.startswith('/bancos') %} active{% endif %}" href="/bancos"><span class="app-nav-emoji" aria-hidden="true">🏛️</span><span class="nav-text">Bancos</span></a>
     <a class="nav-item{% if current_path.startswith('/clientes') %} active{% endif %}" href="/clientes"><span class="app-nav-emoji" aria-hidden="true">👥</span><span class="nav-text">Clientes</span></a>
     <a class="nav-item{% if current_path.startswith('/productos') %} active{% endif %}" href="/productos"><span class="app-nav-emoji" aria-hidden="true">📦</span><span class="nav-text">Productos</span></a>
 

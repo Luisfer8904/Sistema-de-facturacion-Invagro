@@ -8997,6 +8997,18 @@ def create_app():
             )
         clientes = Cliente.query.all()
         clientes_map = {cliente.id: cliente.nombre for cliente in clientes}
+        abonos_map, cerradas = _abonos_por_factura()
+        pagadas = [
+            {
+                "numero_factura": factura.numero_factura if factura else "Factura no disponible",
+                "cliente": clientes_map.get(factura.cliente_id, "N/A") if factura else "N/A",
+                "total": (factura.total or Decimal("0")) if factura else Decimal("0"),
+                "anulada": bool(factura and factura.estado == "anulada"),
+                "pdf_filename": factura.pdf_filename if factura else None,
+                "abonos": abonos_map[factura_id],
+            }
+            for factura_id, factura in cerradas
+        ]
         recibo_filename = request.args.get("recibo")
         recibo_url = None
         whatsapp_url = None
@@ -9011,78 +9023,53 @@ def create_app():
             "facturas_credito.html",
             user=session["user"],
             facturas=facturas,
+            total_pendiente=sum((f["saldo"] for f in facturas), Decimal("0")),
+            abonos_map=abonos_map,
+            pagadas=pagadas,
             clientes_map=clientes_map,
             recibo_url=recibo_url,
             whatsapp_url=whatsapp_url,
         )
 
-    @app.get("/pagos")
-    @admin_required
-    def pagos():
+    def _abonos_por_factura():
+        """Abonos de facturas a crédito con su recibo, del más reciente al más viejo.
+
+        Devuelve (abonos por factura_id, facturas ya cerradas que tienen abonos)."""
         try:
-            pagos_raw = (
-                db.session.query(AbonoFactura, FacturaContado, Cliente, User)
+            filas = (
+                db.session.query(AbonoFactura, FacturaContado)
                 .outerjoin(FacturaContado, AbonoFactura.factura_id == FacturaContado.id)
-                .outerjoin(Cliente, FacturaContado.cliente_id == Cliente.id)
-                .outerjoin(User, AbonoFactura.usuario_id == User.id)
-                .order_by(AbonoFactura.fecha.desc())
+                .order_by(AbonoFactura.fecha.desc(), AbonoFactura.id.desc())
                 .all()
             )
         except SQLAlchemyError:
             db.session.rollback()
-            pagos_raw = []
-
-        vendedores_map = build_user_name_map(
-            [
-                factura.usuario_id
-                for _, factura, _, _ in pagos_raw
-                if factura and factura.usuario_id
-            ]
-        )
-        pagos_view = []
-        for abono, factura, cliente, usuario in pagos_raw:
-            fecha = abono.fecha if abono else None
-            fecha_label = fecha.strftime("%d/%m/%Y") if fecha else "-"
-            fecha_iso = fecha.strftime("%Y-%m-%d") if fecha else ""
-            numero_factura = factura.numero_factura if factura else "-"
-            cliente_nombre = cliente.nombre if cliente else "N/A"
-            usuario_nombre = get_user_display_name(usuario, fallback="N/A")
-            saldo = Decimal("0")
-            if factura:
-                saldo = (factura.total or Decimal("0")) - (factura.pago or Decimal("0"))
-            recibo_filename = None
+            return {}, []
+        receipts_folder = app.config.get("RECEIPT_PDF_FOLDER")
+        abonos, cerradas = {}, []
+        for abono, factura in filas:
             recibo_url = None
-            receipts_folder = app.config.get("RECEIPT_PDF_FOLDER")
-            if factura and abono and receipts_folder:
-                recibo_filename = build_receipt_pdf_filename(
-                    factura.numero_factura, abono.id
-                )
-                recibo_path = os.path.join(receipts_folder, recibo_filename)
-                if os.path.isfile(recibo_path):
-                    recibo_url = url_for("receipt_file", filename=recibo_filename)
-            pagos_view.append(
-                {
-                    "fecha_label": fecha_label,
-                    "fecha_iso": fecha_iso,
-                    "numero_factura": numero_factura,
-                    "cliente": cliente_nombre,
-                    "monto": abono.monto if abono else Decimal("0"),
-                    "saldo": saldo,
-                    "usuario": usuario_nombre,
-                    "vendedor": (
-                        vendedores_map.get(factura.usuario_id, "General")
-                        if factura
-                        else "General"
-                    ),
-                    "recibo_url": recibo_url,
-                }
-            )
+            if factura and receipts_folder:
+                nombre = build_receipt_pdf_filename(factura.numero_factura, abono.id)
+                if os.path.isfile(os.path.join(receipts_folder, nombre)):
+                    recibo_url = url_for("receipt_file", filename=nombre)
+            if abono.factura_id not in abonos and (not factura or factura.estado != "credito"):
+                cerradas.append((abono.factura_id, factura))
+            # Se guarda en UTC; se muestra la fecha de Honduras
+            fecha = abono.fecha - timedelta(hours=6) if abono.fecha else None
+            abonos.setdefault(abono.factura_id, []).append({
+                "fecha_label": fecha.strftime("%d/%m/%Y") if fecha else "-",
+                "fecha_iso": fecha.strftime("%Y-%m-%d") if fecha else "",
+                "monto": abono.monto or Decimal("0"),
+                "recibo_url": recibo_url,
+            })
+        return abonos, cerradas
 
-        return render_template(
-            "pagos.html",
-            user=session["user"],
-            pagos=pagos_view,
-        )
+    @app.get("/pagos")
+    @admin_required
+    def pagos():
+        # Los pagos ahora viven en Por cobrar, debajo de lo pendiente
+        return redirect(url_for("facturas_credito", _anchor="pagadas"))
 
 
     @app.route("/cobros-personales", methods=["GET", "POST"])

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Facturas credito | Invagro{% endblock %}
+{% block title %}Por cobrar | Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/por_cobrar.css?v=20261230" />{% endblock %}
 {% block content %}
   <div class="dashboard-container">
     <aside class="sidebar">
@@ -34,7 +35,7 @@
     <div class="main-content">
       <div class="topbar">
         <div class="topbar-left">
-          <h2>Facturas credito</h2>
+          <h2>Por cobrar</h2>
         </div>
         <div class="topbar-right">
           <span class="user-pill">Sesion: {{ user }}</span>
@@ -103,6 +104,10 @@
             Limpiar
           </button>
         </section>
+        <div class="cobrar-head">
+          <h3>Pendientes de cobro <small>{{ facturas|length }}</small></h3>
+          <strong>L {{ "{:,.2f}".format(total_pendiente) }}</strong>
+        </div>
         <section class="module-table credit-invoice-table">
           <div class="table-header table-credit">
             <span>Fecha</span>
@@ -157,6 +162,11 @@
                       <div class="invoice-detail-empty">No hay productos disponibles para esta factura.</div>
                     {% endfor %}
                   </template>
+                  <template id="invoice-payments-{{ factura.id }}">
+                    {% for a in abonos_map.get(factura.id, []) %}
+                      <div><span>{{ a.fecha_label }}{% if a.recibo_url %} · <a href="{{ a.recibo_url }}" target="_blank">Recibo</a>{% endif %}</span><strong>L {{ "%.2f"|format(a.monto) }}</strong></div>
+                    {% endfor %}
+                  </template>
                 </span>
                 <span data-label="Cliente">{{ clientes_map.get(factura.cliente_id, 'N/A') }}</span>
                 <span class="cell-nowrap" data-label="Total">L {{ "%.2f"|format(factura.total or 0) }}</span>
@@ -166,8 +176,45 @@
             {% endfor %}
           {% else %}
             <div class="table-row table-credit">
-              <span data-label="Estado">Sin registros</span>
+              <span data-label="Estado">Nada pendiente de cobro</span>
             </div>
+          {% endif %}
+        </section>
+
+        <section class="paid-section" id="pagadas" aria-label="Facturas pagadas">
+          <div class="cobrar-head">
+            <h3>Facturas pagadas <small>{{ pagadas|length }}</small></h3>
+            {% if pagadas %}
+            <div class="paid-dates">
+              <label>Desde <input type="date" id="paid-from"></label>
+              <label>Hasta <input type="date" id="paid-to"></label>
+            </div>
+            {% endif %}
+          </div>
+          {% if pagadas %}
+          <div class="paid-list">
+            {% for f in pagadas %}
+            <article class="paid-row" data-name="{{ f.cliente }}" data-invoice="{{ f.numero_factura }}" data-date="{{ f.abonos[0].fecha_iso }}"{% if loop.index > 20 %} hidden{% endif %}>
+              <div class="paid-info">
+                <strong>{{ f.cliente }}</strong>
+                <small>{{ f.numero_factura }}{% if f.pdf_filename %} · <a href="{{ url_for('static', filename='invoices/' ~ f.pdf_filename) }}" target="_blank">Ver factura</a>{% endif %}</small>
+              </div>
+              <div class="paid-total">
+                <strong>L {{ "{:,.2f}".format(f.total) }}</strong>
+                <small>{% if f.anulada %}Anulada{% else %}Pagada {{ f.abonos[0].fecha_label }}{% endif %}</small>
+              </div>
+              <ul class="paid-payments">
+                {% for a in f.abonos %}
+                <li>{{ a.fecha_label }} · L {{ "{:,.2f}".format(a.monto) }}{% if a.recibo_url %} <a href="{{ a.recibo_url }}" target="_blank">Recibo</a>{% endif %}</li>
+                {% endfor %}
+              </ul>
+            </article>
+            {% endfor %}
+          </div>
+          <p class="paid-empty" id="paid-none" hidden>Ninguna factura pagada coincide con la búsqueda.</p>
+          <button class="secondary-button paid-more" type="button" id="paid-more"{% if pagadas|length <= 20 %} hidden{% endif %}>Ver más</button>
+          {% else %}
+          <p class="paid-empty">Aquí aparecen las facturas a crédito cuando el cliente termina de pagarlas.</p>
           {% endif %}
         </section>
 
@@ -203,6 +250,7 @@
                   <div class="invoice-detail-total"><span>Total</span><strong id="detail-total">L 0.00</strong></div>
                   <div><span>Abonado</span><strong id="detail-paid">L 0.00</strong></div>
                 </div>
+                <div class="invoice-detail-totals invoice-detail-payments" id="detail-payments"></div>
               </div>
 
               <aside class="invoice-analysis-panel" aria-label="Analisis de factura">
@@ -436,6 +484,10 @@
       const productsContainer = document.getElementById("detail-products");
       productsContainer.replaceChildren();
       if (itemsTemplate) productsContainer.appendChild(itemsTemplate.content.cloneNode(true));
+      const paymentsTemplate = document.getElementById(`invoice-payments-${button.dataset.id}`);
+      const paymentsContainer = document.getElementById("detail-payments");
+      paymentsContainer.replaceChildren();
+      if (paymentsTemplate) paymentsContainer.appendChild(paymentsTemplate.content.cloneNode(true));
       renderInvoiceAnalysis(button, productsContainer);
       const hasPdf = Boolean(button.dataset.pdf);
       detailDownload.hidden = !hasPdf;
@@ -506,15 +558,54 @@
       });
     };
 
+    // Pagadas: se ven de 20 en 20; al buscar o filtrar salen todas las que coinciden
+    const paidRows = Array.from(document.querySelectorAll(".paid-row"));
+    const paidFrom = document.getElementById("paid-from");
+    const paidTo = document.getElementById("paid-to");
+    const paidMore = document.getElementById("paid-more");
+    const paidNone = document.getElementById("paid-none");
+    let paidLimit = 20;
+    const applyPaidFilter = () => {
+      if (!paidRows.length) return;
+      const query = creditSearch.value.trim().toLowerCase();
+      const from = paidFrom.value;
+      const to = paidTo.value;
+      const filtering = Boolean(query || from || to);
+      let found = 0;
+      paidRows.forEach((row) => {
+        const text = `${row.dataset.name} ${row.dataset.invoice}`.toLowerCase();
+        const date = row.dataset.date;
+        const matches = (!query || text.includes(query)) && (!from || date >= from) && (!to || (date && date <= to));
+        if (matches) found += 1;
+        row.hidden = !matches || (!filtering && found > paidLimit);
+      });
+      paidNone.hidden = found > 0;
+      paidMore.hidden = filtering || found <= paidLimit;
+    };
+    if (paidRows.length) {
+      paidFrom.addEventListener("change", applyPaidFilter);
+      paidTo.addEventListener("change", applyPaidFilter);
+      paidMore.addEventListener("click", () => {
+        paidLimit += 20;
+        applyPaidFilter();
+      });
+    }
+
     if (creditSearch) {
       creditSearch.addEventListener("input", applyCreditFilter);
+      creditSearch.addEventListener("input", applyPaidFilter);
     }
     if (clearCreditSearch) {
       clearCreditSearch.addEventListener("click", () => {
         if (creditSearch) {
           creditSearch.value = "";
         }
+        if (paidRows.length) {
+          paidFrom.value = "";
+          paidTo.value = "";
+        }
         applyCreditFilter();
+        applyPaidFilter();
       });
     }
   </script>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Personal | Invagro{% endblock %}
 {% block body_class %}page dashboard-page{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229-una-lista" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" /><link rel="stylesheet" href="/static/css/mi_panel.css?v=20261229" />{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="/static/css/prestamos.css?v=20261213-deudas" /><link rel="stylesheet" href="/static/css/bancos.css?v=20261229-editar" /><link rel="stylesheet" href="/static/css/pagos_personales.css?v=20261229-una-lista" /><link rel="stylesheet" href="/static/css/balance.css?v=20261221" /><link rel="stylesheet" href="/static/css/mi_panel.css?v=20261230" />{% endblock %}
 {% macro campos(i) %}
   <label class="loan-span-2"><span>¿Qué tienes que hacer?</span><input name="titulo" maxlength="160" required placeholder="Cita con el dentista, llamar a…" value="{{ i.titulo if i else '' }}" autocomplete="off"></label>
   <label><span>Fecha (opcional)</span><input name="fecha" type="date" value="{{ (i.fecha.isoformat() if i.fecha else '') if i else hoy.isoformat() }}"></label>
@@ -13,6 +13,11 @@
   <div class="topbar"><div class="topbar-left"><h2>Personal</h2></div><div class="topbar-right"><span class="user-pill">Sesión: {{ user }}</span></div></div>
   <main class="content-area my-panel">
     {% if mensaje %}<div class="{{ 'form-error' if mensaje[1] else 'form-success' }}">{{ mensaje[0] }}</div>{% endif %}
+
+    <nav class="my-panel-links" aria-label="Secciones personales">
+      <a href="/bancos"><span aria-hidden="true">🏛️</span> Bancos</a>
+      <a href="/pagos-personales"><span aria-hidden="true">🗓️</span> Pagos personales</a>
+    </nav>
 
     <section class="agenda" aria-label="Agenda">
       <div class="agenda-head"><span class="section-kicker">📒 Agenda</span><small>Toca un día para anotar algo</small></div>
@@ -133,7 +138,6 @@
               <h3>{% if proximos_pagos.filas %}L {{ "{:,.2f}".format(proximos_pagos.total) }} en {{ proximos_pagos.dias }} días{% else %}Nada por pagar en {{ proximos_pagos.dias }} días{% endif %}</h3>
               {% if proximos_pagos.vencidos %}<p class="next-pay-late">{{ proximos_pagos.vencidos }} {{ 'pago atrasado' if proximos_pagos.vencidos == 1 else 'pagos atrasados' }}</p>{% endif %}
             </div>
-            <a class="secondary-button" href="/pagos-personales">Pagos personales</a>
           </div>
           {% if proximos_pagos.filas %}
           <div class="next-pay-list">
