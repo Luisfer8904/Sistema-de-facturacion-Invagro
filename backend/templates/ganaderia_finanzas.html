@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Finanzas de {{ finca.nombre }} | Invagro{% endblock %}
+{% block body_class %}portal-shell-page ganaderia-app-page no-chat{% endblock %}
+{% block content %}
+  <div class="ganaderia-shell">
+    {% set ganaderia_active = "fincas" %}{% set ganaderia_section = "finanzas" %}{% include "partials/ganaderia_sidebar.html" %}
+    <div class="ganaderia-main">
+      <header class="ganaderia-topbar">
+        <button class="ganaderia-menu" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('ganaderia-menu-open')">☰</button>
+        <div><small>{{ finca.nombre|upper }}</small><h1>Finanzas</h1></div>
+        <a class="ganaderia-back" href="/ganaderia/fincas/{{ finca.id }}">Volver a la finca</a>
+      </header>
+      <main class="ganaderia-content">
+        {% if saved %}<div class="ganaderia-success">{{ "Entrada guardada." if saved == "entrada" else "Gasto guardado." }}</div>{% endif %}
+        {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+        <div class="ganaderia-milk-toolbar">
+          <nav class="ganaderia-animal-tabs" aria-label="Periodo">
+            {% for value, label in periods.items() %}<a class="{% if value == period %}active{% endif %}" {% if value == period %}aria-current="true"{% endif %} href="/ganaderia/fincas/{{ finca.id }}/finanzas?periodo={{ value }}">{{ label }}</a>{% endfor %}
+          </nav>
+          <div class="ganaderia-finance-actions">
+            <button class="ganaderia-primary" type="button" onclick="openFinance('entrada')">+ Entrada</button>
+            <button class="ganaderia-finance-expense" type="button" onclick="openFinance('salida')">− Gasto</button>
+          </div>
+        </div>
+
+        <section class="ganaderia-detail-grid ganaderia-milk-kpis ganaderia-finance-kpis">
+          <article class="income"><span>Entradas</span><strong>{{ money(income) }}</strong><small>{{ start.strftime('%d/%m') }} al {{ end.strftime('%d/%m/%Y') }}</small></article>
+          <article class="expense"><span>Gastos</span><strong>{{ money(expense) }}</strong><small>{{ rows|selectattr("tipo", "equalto", "salida")|list|length }} anotados</small></article>
+          <article class="{{ 'income' if balance >= 0 else 'expense' }}"><span>Balance</span><strong>{{ money(balance) }}</strong><small>{{ "Ganancia" if balance > 0 else ("Pérdida" if balance < 0 else "Sin diferencia") }}</small></article>
+          <article><span>Leche vendida</span><strong>{{ "{:,.0f}".format(milk_liters) }} L</strong><small>{% if milk_price %}A {{ money(milk_price) }} el litro en promedio{% else %}Anota los litros al vender{% endif %}</small></article>
+        </section>
+
+        {% if months %}
+        <section class="ganaderia-user-list ganaderia-weight-history">
+          <div class="ganaderia-panel-heading"><div><span>POR MES</span><h2>Entradas y gastos</h2></div></div>
+          {% set top = (months|map(attribute="entradas")|max, months|map(attribute="salidas")|max)|max %}
+          <div class="ganaderia-finance-months">
+            {% for m in months %}
+              <div class="ganaderia-finance-month">
+                <strong>{{ m.label }}</strong>
+                <div class="bars">
+                  <span class="bar income" style="width: {{ (m.entradas / top * 100) if top else 0 }}%"></span>
+                  <span class="bar expense" style="width: {{ (m.salidas / top * 100) if top else 0 }}%"></span>
+                </div>
+                <small><b class="income">{{ money(m.entradas) }}</b> · <b class="expense">{{ money(m.salidas) }}</b> · Balance {{ money(m.entradas - m.salidas) }}</small>
+              </div>
+            {% endfor %}
+          </div>
+          <p class="ganaderia-field-hint"><span class="ganaderia-finance-dot income"></span> Entradas <span class="ganaderia-finance-dot expense"></span> Gastos</p>
+        </section>
+        {% endif %}
+
+        {% if income_breakdown or expense_breakdown %}
+        <section class="ganaderia-farm-summary-grid ganaderia-finance-split">
+          {% for title, kind, items, total in [("¿De dónde entró?", "income", income_breakdown, income), ("¿En qué se gastó?", "expense", expense_breakdown, expense)] %}
+          <div class="ganaderia-user-list">
+            <div class="ganaderia-panel-heading"><div><span>{{ "ENTRADAS" if kind == "income" else "GASTOS" }}</span><h2>{{ title }}</h2></div><b class="ganaderia-finance-total {{ kind }}">{{ money(total) }}</b></div>
+            {% for item in items %}
+              <div class="ganaderia-finance-category">
+                <div><span>{{ item.label }}</span><b>{{ money(item.monto) }}</b></div>
+                <i><em class="{{ kind }}" style="width: {{ item.pct }}%"></em></i>
+                <small>{{ "{:.0f}".format(item.pct) }}%</small>
+              </div>
+            {% else %}<div class="ganaderia-empty-inline">Nada anotado en este periodo.</div>{% endfor %}
+          </div>
+          {% endfor %}
+        </section>
+        {% endif %}
+
+        <section class="ganaderia-user-list ganaderia-weight-history">
+          <div class="ganaderia-panel-heading"><div><span>MOVIMIENTOS</span><h2>{{ periods[period] }}</h2></div><strong>{{ rows|length }}</strong></div>
+          {% for row in rows %}
+            <div class="ganaderia-finance-row {{ 'income' if row.tipo == 'entrada' else 'expense' }}">
+              <span class="ganaderia-finance-sign">{{ "+" if row.tipo == "entrada" else "−" }}</span>
+              <div>
+                <strong>{{ labels.get(row.categoria, row.categoria) }}{% if row.litros %} · {{ "{:,.0f}".format(row.litros) }} L{% if row.precio_litro %} a {{ money(row.precio_litro) }}{% endif %}{% endif %}</strong>
+                <small>{{ row.fecha.strftime('%d/%m/%Y') }}{% if row.contraparte %} · {{ row.contraparte }}{% endif %}{% if row.descripcion %} · {{ row.descripcion }}{% endif %}{% if authors.get(row.registrado_por_user_id) and row.registrado_por_user_id != current.id %} · Anotó {{ authors[row.registrado_por_user_id] }}{% endif %}</small>
+              </div>
+              <div class="ganaderia-finance-amount">
+                <b>{{ money(row.monto) }}</b>
+                {% if current.rol != "empleado" or row.registrado_por_user_id == current.id %}
+                <form method="post" action="/ganaderia/fincas/{{ finca.id }}/finanzas/{{ row.id }}/eliminar?periodo={{ period }}" onsubmit="return confirm('¿Borrar este movimiento?');"><button class="ganaderia-text-button" type="submit">Borrar</button></form>
+                {% endif %}
+              </div>
+            </div>
+          {% else %}
+            <div class="ganaderia-empty-inline">No hay movimientos en este periodo. Anota la venta de leche con "+ Entrada" y lo que gastes con "− Gasto".</div>
+          {% endfor %}
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="ganaderia-modal" id="financeDialog">
+    <div class="ganaderia-modal-header"><div><span id="financeEyebrow">ENTRADA</span><h2 id="financeTitle">Anotar entrada</h2></div><button type="button" aria-label="Cerrar" onclick="document.getElementById('financeDialog').close()">×</button></div>
+    <form class="ganaderia-animal-modal-form" id="financeForm" method="post" action="/ganaderia/fincas/{{ finca.id }}/finanzas?periodo={{ period }}">
+      <input type="hidden" name="tipo" id="financeKind" value="entrada" />
+      <label class="ganaderia-full-field">Categoría<select name="categoria" id="financeCategory" onchange="financeCategoryChanged()" required></select></label>
+      <div class="ganaderia-two-fields ganaderia-full-field" id="financeMilk">
+        <label>Litros vendidos<input type="number" name="litros" id="financeLiters" min="0" step="0.5" inputmode="decimal" oninput="financeAutoAmount()" /></label>
+        <label>Precio por litro (L)<input type="number" name="precio_litro" id="financePrice" min="0" step="0.01" inputmode="decimal" oninput="financeAutoAmount()" /></label>
+      </div>
+      <div class="ganaderia-two-fields ganaderia-full-field">
+        <label>Monto (L)<input type="number" name="monto" id="financeAmount" min="0.01" step="0.01" inputmode="decimal" required /></label>
+        <label>Fecha<input type="date" name="fecha" value="{{ form.fecha or today.isoformat() }}" max="{{ today.isoformat() }}" required /></label>
+      </div>
+      <label class="ganaderia-full-field"><span id="financeWhoLabel">¿A quién se le vendió? (opcional)</span><input type="text" name="contraparte" maxlength="140" autocomplete="off" value="{{ form.contraparte or '' }}" /></label>
+      <label class="ganaderia-full-field">Detalle (opcional)<input type="text" name="descripcion" maxlength="300" autocomplete="off" placeholder="Ej. 2 sacos de concentrado" value="{{ form.descripcion or '' }}" /></label>
+      <div class="ganaderia-modal-actions"><button class="ganaderia-secondary" type="button" onclick="document.getElementById('financeDialog').close()">Cancelar</button><button class="ganaderia-primary" type="submit">Guardar</button></div>
+    </form>
+  </dialog>
+  <script>
+    const financeCategories = {{ categories|tojson }};
+    function openFinance(kind, category) {
+      const income = kind === "entrada";
+      document.getElementById("financeKind").value = kind;
+      document.getElementById("financeEyebrow").textContent = income ? "ENTRADA" : "GASTO";
+      document.getElementById("financeTitle").textContent = income ? "Anotar entrada" : "Anotar gasto";
+      document.getElementById("financeWhoLabel").textContent = income ? "¿A quién se le vendió? (opcional)" : "¿A quién se le pagó? (opcional)";
+      const select = document.getElementById("financeCategory");
+      select.innerHTML = "";
+      financeCategories[kind].forEach(([value, label]) => select.add(new Option(label, value)));
+      if (category) select.value = category;
+      financeCategoryChanged();
+      document.getElementById("financeDialog").showModal();
+    }
+    function financeCategoryChanged() {
+      const milk = document.getElementById("financeCategory").value === "venta_leche";
+      document.getElementById("financeMilk").hidden = !milk;
+      document.getElementById("financeLiters").disabled = !milk;
+      document.getElementById("financePrice").disabled = !milk;
+    }
+    function financeAutoAmount() {
+      const liters = parseFloat(document.getElementById("financeLiters").value);
+      const price = parseFloat(document.getElementById("financePrice").value);
+      if (liters > 0 && price > 0) document.getElementById("financeAmount").value = (liters * price).toFixed(2);
+    }
+    document.getElementById("financeDialog").addEventListener("click", function (event) { if (event.target === this) this.close(); });
+    {% if error and form.tipo in ["entrada", "salida"] %}openFinance({{ form.tipo|tojson }}, {{ (form.categoria or "")|tojson }});
+    ["litros", "precio_litro", "monto"].forEach((name) => { const value = {{ form|tojson }}[name]; if (value) document.querySelector(`#financeForm [name=${name}]`).value = value; });{% endif %}
+  </script>
+{% endblock %}

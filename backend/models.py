@@ -247,6 +247,26 @@ class GanaderiaAnimal(db.Model):
         return self.ficha.peso_nacimiento if self.ficha else None
 
 
+class GanaderiaFinanza(db.Model):
+    """Entrada o salida de dinero de una finca: venta de leche, gastos, etc."""
+
+    __tablename__ = "inva_ganaderia_finanzas"
+    __table_args__ = {"extend_existing": True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    finca_id = db.Column(db.Integer, db.ForeignKey("inva_ganaderia_fincas.id"), nullable=False, index=True)
+    tipo = db.Column(db.String(10), nullable=False)  # entrada | salida
+    categoria = db.Column(db.String(40), nullable=False)
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    monto = db.Column(db.Numeric(12, 2), nullable=False)
+    litros = db.Column(db.Numeric(10, 2))
+    precio_litro = db.Column(db.Numeric(10, 2))
+    contraparte = db.Column(db.String(140))
+    descripcion = db.Column(db.String(300))
+    registrado_por_user_id = db.Column(db.Integer, db.ForeignKey("inva_ganaderia_usuarios.id"))
+    fecha_registro = db.Column(db.DateTime)
+
+
 class GanaderiaEmpleadoPermiso(db.Model):
     """Lo que un empleado de finca puede registrar; lo asigna el propietario."""
 

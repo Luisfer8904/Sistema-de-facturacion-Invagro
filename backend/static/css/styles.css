@@ -10261,3 +10261,45 @@ a.cd-item-main { color: inherit; text-decoration: none; }
   .ganaderia-sidebar nav { margin-top: 18px; }
   .ganaderia-logout { flex-shrink: 0; }
 }
+
+/* Finanzas de la finca */
+.ganaderia-finance-actions { display: flex; gap: 8px; }
+.ganaderia-finance-actions button { min-height: 44px; padding: 0 16px; border-radius: 12px; font: inherit; font-weight: 800; cursor: pointer; }
+.ganaderia-finance-expense { color: #fff; background: #a1463c; border: 0; }
+.ganaderia-finance-kpis article.income strong { color: #2f6b4f; }
+.ganaderia-finance-kpis article.expense strong { color: #a1463c; }
+.ganaderia-finance-split { margin-top: 18px; grid-template-columns: 1fr 1fr; }
+.ganaderia-finance-category { padding: 10px 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; border-top: 1px solid #e7ece8; }
+.ganaderia-finance-category > div { display: flex; justify-content: space-between; gap: 10px; }
+.ganaderia-finance-category span { font-weight: 700; }
+.ganaderia-finance-category i { height: 8px; background: #eef2ef; border-radius: 99px; overflow: hidden; }
+.ganaderia-finance-category em { display: block; height: 100%; border-radius: 99px; }
+.ganaderia-finance-category small { color: #7b8981; font-size: .74rem; }
+em.income, .bar.income, .ganaderia-finance-dot.income { background: #3f8a63; }
+em.expense, .bar.expense, .ganaderia-finance-dot.expense { background: #c0594c; }
+b.income { color: #2f6b4f; } b.expense { color: #a1463c; }
+.ganaderia-finance-dot { width: 10px; height: 10px; margin: 0 4px 0 10px; display: inline-block; border-radius: 3px; vertical-align: middle; }
+.ganaderia-finance-months { display: grid; gap: 12px; }
+.ganaderia-finance-month { display: grid; gap: 5px; }
+.ganaderia-finance-month strong { text-transform: capitalize; font-size: .86rem; }
+.ganaderia-finance-month .bars { display: grid; gap: 3px; }
+.ganaderia-finance-month .bar { display: block; min-width: 2px; height: 9px; border-radius: 0 4px 4px 0; }
+.ganaderia-finance-month small { color: #6d7b73; font-size: .76rem; }
+.ganaderia-finance-row { padding: 12px 0; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: start; border-top: 1px solid #e7ece8; }
+.ganaderia-finance-amount { display: grid; justify-items: end; gap: 2px; }
+.ganaderia-finance-amount b { white-space: nowrap; }
+.ganaderia-finance-amount button { min-height: 28px; padding: 0; font-size: .74rem; }
+.ganaderia-finance-total { font-size: 1rem; white-space: nowrap; }
+.ganaderia-finance-row > div { min-width: 0; display: grid; gap: 2px; }
+.ganaderia-finance-row small { color: #7b8981; overflow-wrap: anywhere; }
+.ganaderia-finance-row.income .ganaderia-finance-amount b { color: #2f6b4f; }
+.ganaderia-finance-row.expense .ganaderia-finance-amount b { color: #a1463c; }
+.ganaderia-finance-sign { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; font-weight: 900; }
+.income .ganaderia-finance-sign { color: #2f6b4f; background: #e6f2ea; }
+.expense .ganaderia-finance-sign { color: #a1463c; background: #f8e7e4; }
+@media (max-width: 700px) {
+  .ganaderia-finance-split { grid-template-columns: 1fr; }
+  .ganaderia-finance-actions { width: 100%; }
+  .ganaderia-finance-actions button { flex: 1; }
+  .ganaderia-finance-row { grid-template-columns: 30px minmax(0, 1fr) auto; }
+}

@@ -8,7 +8,7 @@ import time
 import unicodedata
 from io import BytesIO, StringIO
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from functools import wraps
 from uuid import uuid4
 from xml.sax.saxutils import escape
@@ -48,6 +48,7 @@ from reportlab.platypus import (
 )
 
 from models import (
+    GanaderiaFinanza,
     GanaderiaEmpleadoPermiso,
     AbonoCobroPersonal,
     AbonoFactura,
@@ -2513,7 +2514,7 @@ def create_app():
             return {}
         user = db.session.get(GanaderiaUser, session.get("ganaderia_user_id"))
         allowed = ganaderia_employee_permissions(user)
-        activity_keys = GANADERIA_EMPLOYEE_PERMISSION_KEYS - {"leche", "animales", "mover"}
+        activity_keys = GANADERIA_EMPLOYEE_PERMISSION_KEYS - {"leche", "animales", "mover", "finanzas"}
         return {
             "can_do": (lambda key: True) if allowed is None else (lambda key: key in allowed),
             "is_employee": allowed is not None,
@@ -2535,13 +2536,15 @@ def create_app():
         if endpoint in {"ganaderia_cuenta", "ganaderia_eliminar_actividad"}:
             return None
         if endpoint == "ganaderia_actividades":
-            if request.form.get("tipo", "").strip().lower() in allowed - {"leche", "animales", "mover"}:
+            if request.form.get("tipo", "").strip().lower() in allowed - {"leche", "animales", "mover", "finanzas"}:
                 return None
         elif endpoint == "ganaderia_registrar_leche" and "leche" in allowed:
             return None
         elif endpoint == "ganaderia_animales" and "animales" in allowed:
             return None
         elif endpoint == "ganaderia_mover_animal" and "mover" in allowed:
+            return None
+        elif endpoint in {"ganaderia_finanzas", "ganaderia_finanza_eliminar"} and "finanzas" in allowed:
             return None
         abort(403)
 
@@ -2801,6 +2804,7 @@ def create_app():
         ("manejo", "Manejo general"),
         ("animales", "Registrar animales nuevos"),
         ("mover", "Mover animales de lote"),
+        ("finanzas", "Finanzas: entradas y gastos"),
     ]
     GANADERIA_EMPLOYEE_PERMISSION_KEYS = {key for key, _ in GANADERIA_EMPLOYEE_PERMISSIONS}
     GANADERIA_EMPLOYEE_DEFAULT = {"leche", "pesaje", "monta"}
@@ -5717,6 +5721,193 @@ def create_app():
         if liters > limit:
             return None, f"Revisa los litros: el máximo por ordeño es {limit:,}."
         return liters.quantize(Decimal("0.01")), None
+
+    GANADERIA_FINANCE_CATEGORIES = {
+        "entrada": [
+            ("venta_leche", "Venta de leche"),
+            ("venta_animales", "Venta de animales"),
+            ("venta_derivados", "Venta de queso o derivados"),
+            ("otro_ingreso", "Otro ingreso"),
+        ],
+        "salida": [
+            ("alimento", "Alimento y concentrado"),
+            ("medicamentos", "Medicamentos y vacunas"),
+            ("veterinario", "Servicio veterinario"),
+            ("salarios", "Mano de obra y salarios"),
+            ("mantenimiento", "Mantenimiento y reparaciones"),
+            ("combustible", "Combustible y transporte"),
+            ("servicios", "Luz, agua y servicios"),
+            ("compra_animales", "Compra de animales"),
+            ("otro_gasto", "Otro gasto"),
+        ],
+    }
+    GANADERIA_FINANCE_LABELS = {
+        key: label for items in GANADERIA_FINANCE_CATEGORIES.values() for key, label in items
+    }
+    GANADERIA_FINANCE_PERIODS = {
+        "mes": "Este mes", "anterior": "Mes pasado", "90": "3 meses", "365": "12 meses",
+    }
+
+    def ganaderia_finance_access(finca_id):
+        """Las finanzas son del propietario: el veterinario no las ve."""
+        current = ganaderia_current_user()
+        finca = ganaderia_get_accessible_farm_or_404(finca_id)
+        if current.rol == "veterinario" or not ganaderia_user_can(current, "finanzas"):
+            abort(403)
+        return current, finca
+
+    def ganaderia_finance_range(period, today):
+        first = today.replace(day=1)
+        if period == "anterior":
+            end = first - timedelta(days=1)
+            return end.replace(day=1), end
+        if period == "90":
+            return today - timedelta(days=89), today
+        if period == "365":
+            start = today.replace(year=today.year - 1, month=today.month + 1, day=1) if today.month < 12 else today.replace(month=1, day=1)
+            return start, today
+        return first, today
+
+    def ganaderia_money(value):
+        return "L {:,.2f}".format(float(value or 0))
+
+    @app.route("/ganaderia/fincas/<int:finca_id>/finanzas", methods=["GET", "POST"])
+    @ganaderia_login_required
+    def ganaderia_finanzas(finca_id):
+        current, finca = ganaderia_finance_access(finca_id)
+        today = ganaderia_today()
+        error = None
+        form = {}
+        if request.method == "POST":
+            form = request.form.to_dict()
+            kind = form.get("tipo", "")
+            category = form.get("categoria", "")
+            when = parse_optional_date(form.get("fecha"))
+            def number(name):
+                raw = (form.get(name) or "").replace(",", "").strip()
+                try:
+                    return Decimal(raw) if raw else None
+                except (InvalidOperation, ValueError):
+                    return None
+            amount, liters, price = number("monto"), number("litros"), number("precio_litro")
+            if category == "venta_leche" and liters and price and not amount:
+                amount = (liters * price).quantize(Decimal("0.01"))
+            valid_categories = {key for key, _ in GANADERIA_FINANCE_CATEGORIES.get(kind, [])}
+            if kind not in GANADERIA_FINANCE_CATEGORIES or category not in valid_categories:
+                error = "Elige si es entrada o salida y su categoría."
+            elif not when or when > today:
+                error = "Elige una fecha válida, de hoy o de un día anterior."
+            elif not amount or amount <= 0:
+                error = "Escribe el monto en lempiras."
+            else:
+                try:
+                    db.session.add(GanaderiaFinanza(
+                        finca_id=finca.id,
+                        tipo=kind,
+                        categoria=category,
+                        fecha=when,
+                        monto=amount,
+                        litros=liters if category == "venta_leche" else None,
+                        precio_litro=price if category == "venta_leche" else None,
+                        contraparte=(form.get("contraparte") or "").strip()[:140] or None,
+                        descripcion=(form.get("descripcion") or "").strip()[:300] or None,
+                        registrado_por_user_id=current.id,
+                        fecha_registro=datetime.utcnow(),
+                    ))
+                    db.session.commit()
+                    return redirect(url_for("ganaderia_finanzas", finca_id=finca.id, periodo=request.args.get("periodo", "mes"), saved=kind))
+                except SQLAlchemyError:
+                    db.session.rollback()
+                    error = "No se pudo guardar. Intenta nuevamente."
+
+        period = request.args.get("periodo", "mes")
+        if period not in GANADERIA_FINANCE_PERIODS:
+            period = "mes"
+        start, end = ganaderia_finance_range(period, today)
+        rows = (
+            GanaderiaFinanza.query.filter(
+                GanaderiaFinanza.finca_id == finca.id,
+                GanaderiaFinanza.fecha >= start,
+                GanaderiaFinanza.fecha <= end,
+            )
+            .order_by(GanaderiaFinanza.fecha.desc(), GanaderiaFinanza.id.desc())
+            .all()
+        )
+        income = sum(float(row.monto) for row in rows if row.tipo == "entrada")
+        expense = sum(float(row.monto) for row in rows if row.tipo == "salida")
+        milk_rows = [row for row in rows if row.categoria == "venta_leche"]
+        milk_liters = sum(float(row.litros or 0) for row in milk_rows)
+        milk_money = sum(float(row.monto) for row in milk_rows if row.litros)
+        by_category = {}
+        for row in rows:
+            key = (row.tipo, row.categoria)
+            by_category[key] = by_category.get(key, 0) + float(row.monto)
+        def breakdown(kind, total):
+            items = [
+                {"label": GANADERIA_FINANCE_LABELS.get(cat, cat), "monto": amount, "pct": (amount / total * 100) if total else 0}
+                for (row_kind, cat), amount in by_category.items() if row_kind == kind
+            ]
+            return sorted(items, key=lambda item: -item["monto"])
+        months = []
+        if period in {"90", "365"}:
+            cursor = start.replace(day=1)
+            while cursor <= end:
+                key = (cursor.year, cursor.month)
+                month_rows = [row for row in rows if (row.fecha.year, row.fecha.month) == key]
+                months.append({
+                    "label": f"{GANADERIA_MONTHS[cursor.month - 1]} {cursor.year}",
+                    "entradas": sum(float(r.monto) for r in month_rows if r.tipo == "entrada"),
+                    "salidas": sum(float(r.monto) for r in month_rows if r.tipo == "salida"),
+                })
+                cursor = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+            months.reverse()
+        authors = {
+            user.id: user.nombre_completo
+            for user in GanaderiaUser.query.filter(
+                GanaderiaUser.id.in_({row.registrado_por_user_id for row in rows if row.registrado_por_user_id} or {0})
+            ).all()
+        }
+        return render_template(
+            "ganaderia_finanzas.html",
+            current=current,
+            finca=finca,
+            today=today,
+            period=period,
+            periods=GANADERIA_FINANCE_PERIODS,
+            start=start,
+            end=end,
+            rows=rows,
+            income=income,
+            expense=expense,
+            balance=income - expense,
+            milk_liters=milk_liters,
+            milk_price=(milk_money / milk_liters) if milk_liters else None,
+            income_breakdown=breakdown("entrada", income),
+            expense_breakdown=breakdown("salida", expense),
+            months=months,
+            authors=authors,
+            categories=GANADERIA_FINANCE_CATEGORIES,
+            labels=GANADERIA_FINANCE_LABELS,
+            money=ganaderia_money,
+            error=error,
+            form=form,
+            saved=request.args.get("saved"),
+        )
+
+    @app.post("/ganaderia/fincas/<int:finca_id>/finanzas/<int:movimiento_id>/eliminar")
+    @ganaderia_login_required
+    def ganaderia_finanza_eliminar(finca_id, movimiento_id):
+        current, finca = ganaderia_finance_access(finca_id)
+        row = GanaderiaFinanza.query.filter_by(id=movimiento_id, finca_id=finca.id).first_or_404()
+        # El empleado solo borra lo que el mismo anoto.
+        if current.rol == "empleado" and row.registrado_por_user_id != current.id:
+            abort(403)
+        try:
+            db.session.delete(row)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+        return redirect(url_for("ganaderia_finanzas", finca_id=finca.id, periodo=request.args.get("periodo", "mes")))
 
     @app.get("/ganaderia/fincas/<int:finca_id>/leche")
     @ganaderia_login_required
